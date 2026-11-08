@@ -1,0 +1,27 @@
+{
+  "id": "somemod",
+  "name": "Some Mod (example profile)",
+  "description": "Example showing how to describe a mod's player data. Import it on the 'Mods & extra data' tab with examples/sample_player.dat loaded.",
+  "claims": [
+    { "namespace": "somemod", "label": "Some Mod statistics" },
+    { "path": ["ForgeCaps", "somemod:player_stats"], "label": "Kill / mining stats" }
+  ],
+  "sections": [
+    {
+      "title": "Some Mod stats",
+      "fields": [
+        { "path": ["ForgeCaps", "somemod:player_stats", "kills"], "label": "Mob kills", "min": 0 },
+        { "path": ["ForgeCaps", "somemod:player_stats", "blocksMined"], "label": "Blocks mined", "min": 0 },
+        { "path": ["ForgeCaps", "somemod:player_stats", "title"], "label": "Title", "hint": "Shown above the player's name" }
+      ]
+    },
+    {
+      "title": "Ars Nouveau mana",
+      "fields": [
+        { "path": ["ForgeCaps", "ars_nouveau:mana", "current"], "label": "Current mana", "min": 0 },
+        { "path": ["ForgeCaps", "ars_nouveau:mana", "max"], "label": "Max mana", "min": 0 },
+        { "path": ["ForgeCaps", "ars_nouveau:mana", "book_tier"], "label": "Spell book tier", "options": { "0": "Novice", "1": "Apprentice", "2": "Archmage" } }
+      ]
+    }
+  ]
+}

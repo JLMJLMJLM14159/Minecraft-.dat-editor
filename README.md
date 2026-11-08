@@ -1,0 +1,83 @@
+# Minecraft .dat Player Editor
+
+A browser-based viewer and editor for Minecraft **Java Edition** player files
+(`world/playerdata/<uuid>.dat`, and `level.dat`). It has no dependencies, needs no
+install and never uploads anything: the file is read and written entirely in your browser.
+
+## Using it
+
+- **Easiest:** download [`dist/dat-editor.html`](dist/dat-editor.html) and double-click it.
+- **From source:** run `npm run serve` (or any static web server) and open
+  <http://localhost:8000>. Opening `index.html` straight from disk won't work,
+  because browsers block JavaScript modules on `file://`.
+
+Then drag in a `.dat` file. To try it out first, open `examples/sample_player.dat`.
+
+**Before you edit:** close the world, or make sure the player is offline on the
+server, or the game will overwrite your changes. Keep a backup of the original file.
+
+## What it shows
+
+| Tab | Contents |
+| --- | --- |
+| Overview | UUID, game version (from `DataVersion`), health, hunger, air, XP, game mode, position, rotation, spawn point, last death location, abilities (fly, speeds, instabuild…) |
+| Inventory | Inventory, armour, offhand and ender chest as slot grids. Click a slot to edit its id or count, or every bit of item data (enchantments, names, components, mod NBT). You can add, remove and edit items as SNBT. |
+| Effects & attributes | Active potion effects (add, remove, edit) and attribute base values |
+| Mods & extra data | Everything that isn't vanilla, grouped by mod (see below) |
+| Raw NBT | The whole file as an editable tree, with search, SNBT editing and SNBT export |
+
+It handles both the old (pre-1.20.5 `Count`/`tag`, `ActiveEffects`, `Attributes`) and the
+new (1.20.5+ `count`/`components`, `active_effects`, 1.21.5+ `equipment` and `respawn`)
+formats. It works out which one a file uses and writes new items in the same format.
+Files can be gzip, zlib or uncompressed, and they are saved back with the same compression.
+
+## How mods are handled
+
+Mods and server plugins add their own data to player files. This editor deals with that in layers:
+
+1. **Nothing is ever lost.** The NBT reader keeps every tag exactly as it was read,
+   including its type and key order. Loading and then saving an unedited file gives
+   byte-identical NBT. This is covered by the tests.
+2. **Everything is editable.** Any tag, however obscure, can be edited in the tree view
+   or as SNBT text. Types are kept (a `Byte` stays a `Byte`), which matters because
+   mods often crash or reset data when a type changes.
+3. **Unknown data is found and grouped.** The *Mods & extra data* tab lists:
+   - top-level keys that vanilla Minecraft doesn't write
+   - each entry inside the usual mod-loader "buckets": `ForgeCaps`, `ForgeData`,
+     `neoforge:attachments`, `cardinal_components` (Fabric/Quilt), `fabric:attachments`
+     and `BukkitValues` (Spigot/Paper plugins)
+
+   Entries are grouped by namespace (the `modid` in `modid:thing`).
+4. **Profiles add friendly labels and inputs.** A *profile* is a small JSON file that
+   describes a mod's data: labels, hints, min/max, dropdowns, checkboxes, timestamps.
+   The vanilla tabs are built from the same profile format. Profiles are included for
+   Forge, NeoForge, Fabric, Bukkit/Paper and the namespaces of about 20 popular mods.
+   - **Import** a profile on the Mods tab. It is remembered in your browser.
+   - **Generate template from this file** builds a starting profile from whatever unknown
+     data is in the loaded file. You then rename the labels and import it.
+   - See [`profiles/example-somemod.json`](profiles/example-somemod.json), and the format
+     documentation at the top of [`js/profiles.js`](js/profiles.js).
+
+Possible next steps for mod support:
+- a shared `profiles/` folder that people contribute to through pull requests, one JSON file per mod
+- item textures and display names read from a mod's `.jar` (from `assets/<modid>/lang/en_us.json` and its textures)
+- a check against a mod's own data definitions where a mod publishes them (some do, for KubeJS or datapacks)
+
+## Development
+
+```
+npm test          # NBT/SNBT/compression unit tests (Node 18+)
+npm run sample    # regenerate examples/sample_player.dat
+npm run build     # bundle everything into dist/dat-editor.html
+```
+
+| File | Purpose |
+| --- | --- |
+| `js/nbt.js` | Binary NBT reader/writer (all 13 tag types, modified UTF-8, BigInt longs) |
+| `js/snbt.js` | SNBT (`/data`-style text) printer and parser |
+| `js/compression.js` | gzip/zlib detection and (de)compression via the Compression Streams API |
+| `js/profiles.js` | Vanilla and mod profiles, DataVersion to game version table |
+| `js/ui.js` | DOM helpers, value editors, lazy tree editor |
+| `js/app.js` | The app: tabs, inventory, effects, mod scanner, saving |
+
+Not supported: Bedrock Edition, which stores players in a LevelDB database rather than `.dat` files.
