@@ -2,12 +2,12 @@
   "name": "minecraft-dat-editor",
   "version": "1.0.0",
   "private": true,
-  "description": "Browser-based viewer/editor for Minecraft Java Edition player .dat files",
+  "description": "Browser-based viewer/editor for Minecraft Java Edition player .dat files and worlds",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.mjs",
     "build": "node tools/build.mjs",
-    "sample": "node tools/make-sample.mjs",
+    "sample": "node tools/make-sample.mjs && node tools/make-sample-world.mjs",
     "serve": "python3 -m http.server 8000"
   },
   "license": "GPL-3.0"

@@ -1,17 +1,63 @@
-# Minecraft .dat Player Editor
+# Minecraft .dat Player & World Editor
 
-A browser-based viewer and editor for Minecraft **Java Edition** player files
-(`world/playerdata/<uuid>.dat`, and `level.dat`). It has no dependencies, needs no
-install and never uploads anything: the file is read and written entirely in your browser.
+Two browser-based tools for Minecraft **Java Edition**:
+
+- **Player editor:** view and edit player files (`world/playerdata/<uuid>.dat`, and `level.dat`).
+- **World editor:** open a world, pick a dimension, type in any coordinates, and see or change the block there.
+
+Neither needs installing or has dependencies, and nothing is uploaded: files are read and written entirely in your browser.
 
 ## Using it
 
-- **Easiest:** download [`dist/dat-editor.html`](dist/dat-editor.html) and double-click it.
+- **Easiest:** download [`dist/dat-editor.html`](dist/dat-editor.html) (players) or
+  [`dist/world-editor.html`](dist/world-editor.html) (worlds) and double-click it.
 - **From source:** run `npm run serve` (or any static web server) and open
-  <http://localhost:8000>. Opening `index.html` straight from disk won't work,
-  because browsers block JavaScript modules on `file://`.
+  <http://localhost:8000> or <http://localhost:8000/world.html>. Opening the source pages
+  straight from disk won't work, because browsers block JavaScript modules on `file://`.
 
-Then drag in a `.dat` file. To try it out first, open `examples/sample_player.dat`.
+To try them out, open `examples/sample_player.dat` or `examples/sample_world.zip`.
+
+## World editor
+
+1. **Open a world:** choose the world folder (the one with `level.dat` and `region/`), drop it
+   onto the page, or open a `.zip` of it. Only the region files around where you're looking are
+   read, so large worlds open quickly.
+2. **Pick a dimension and coordinates.** Use the X/Y/Z from the F3 screen. You can also paste
+   `x y z` into a box, jump to the world spawn or a player's position, or click on the map.
+3. **See the block:** its id and block-state properties (`facing`, `half`…), the biome, and any
+   block entity data (chest contents, sign text, spawner settings), which you can edit.
+4. **Change it** using `/setblock` syntax, e.g. `minecraft:oak_stairs[facing=east,half=bottom]`.
+   Modded blocks work too. Every change is listed, and you can undo them.
+5. **Save:**
+   - **Chrome/Edge, opened as a folder:** "Save to world folder" writes the changed region files in
+     place, keeping each original as `r.X.Z.mca.bak`.
+   - **Any browser:** "Download changes (.zip)" gives you just the changed region files. Extract the
+     zip into the world folder, replacing the old files.
+
+The map shows 48×48 blocks around the selection, either top-down (it looks through the
+Nether's roof) or as a horizontal slice at any Y level. Click any square to select that block.
+
+**Close the world or stop the server before saving**, or the game will overwrite your edits.
+
+Supported: worlds from 1.13 to the current version, in any dimension (Overworld, Nether, End, and
+datapack/modded dimensions under `dimensions/`). Pre-1.13 chunks can't be read because they use
+numeric block ids; open the world once in a newer version to upgrade them. Chunks saved with the
+optional LZ4 compression (`region-file-compression=lz4`) can't be read yet.
+
+What happens when a block changes:
+- If the old block had block entity data (a chest's items, for example), that data is removed. Undo restores it.
+- The chunk is flagged so the game recalculates its lighting when it loads (`isLightOn = 0`).
+- Heightmaps aren't recalculated. The game corrects them as blocks change nearby, but until then
+  rain and mob spawning can act as if the old block were still there.
+- Block ids aren't checked against a list, because mods add their own blocks. A misspelled id
+  usually turns into air when the game loads the chunk.
+
+The block reader and writer were tested against real region files from Minecraft 1.13.2, 1.14.4,
+1.16, 1.17.1, 1.18.2, 1.19.4, 1.20.6 and 1.21.1 (from the prismarine-provider-anvil test fixtures).
+Every block section re-encoded byte-for-byte, and edits changed only the blocks that were edited.
+They haven't yet been tested by loading an edited world in the game itself.
+
+## Player editor
 
 **Before you edit:** close the world, or make sure the player is offline on the
 server, or the game will overwrite your changes. Keep a backup of the original file.
@@ -67,8 +113,8 @@ Possible next steps for mod support:
 
 ```
 npm test          # NBT/SNBT/compression unit tests (Node 18+)
-npm run sample    # regenerate examples/sample_player.dat
-npm run build     # bundle everything into dist/dat-editor.html
+npm run sample    # regenerate examples/sample_player.dat and examples/sample_world.zip
+npm run build     # bundle each page into a single file in dist/
 ```
 
 | File | Purpose |
@@ -78,6 +124,11 @@ npm run build     # bundle everything into dist/dat-editor.html
 | `js/compression.js` | gzip/zlib detection and (de)compression via the Compression Streams API |
 | `js/profiles.js` | Vanilla and mod profiles, DataVersion to game version table |
 | `js/ui.js` | DOM helpers, value editors, lazy tree editor |
-| `js/app.js` | The app: tabs, inventory, effects, mod scanner, saving |
+| `js/app.js` | Player editor: tabs, inventory, effects, mod scanner, saving |
+| `js/world/zip.js` | Lazy zip reader (incl. ZIP64) and a small zip writer |
+| `js/world/region.js` | Anvil `.mca` region files: chunk lookup and rewriting |
+| `js/world/chunk.js` | Block states, palettes and bit packing (1.13–1.17 and 1.18+ layouts), biomes, block entities |
+| `js/world/world.js` | World model: folder/zip sources, dimensions, lazy region cache, saving |
+| `js/world-app.js` | World editor UI: coordinates, block view and editing, map, change list |
 
-Not supported: Bedrock Edition, which stores players in a LevelDB database rather than `.dat` files.
+Not supported: Bedrock Edition, which stores players and worlds in a LevelDB database rather than `.dat`/`.mca` files.
