@@ -1,11 +1,325 @@
 <!doctype html>
+<!-- Built file: edit src/, js/ and css/ instead, then run "npm run build". -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Player Data Editor</title>
   <meta name="description" content="View and edit Minecraft Java Edition player .dat files in your browser, including mod data.">
-  <link rel="stylesheet" href="css/style.css">
+  <style>
+:root {
+  --bg: #f4f5f7;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --border: #dde1e7;
+  --text: #1d2329;
+  --muted: #5f6b78;
+  --accent: #2f7d32;
+  --accent-text: #ffffff;
+  --danger: #c62828;
+  --warn-bg: #fff4d6;
+  --warn-text: #7a5600;
+  --focus: #1f6feb;
+  --radius: 8px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181c;
+    --surface: #1e2227;
+    --surface-2: #262b31;
+    --border: #353b43;
+    --text: #e6e9ed;
+    --muted: #9aa4af;
+    --accent: #4caf50;
+    --accent-text: #0b1a0c;
+    --danger: #ef5350;
+    --warn-bg: #3d3214;
+    --warn-text: #ffd770;
+    --focus: #58a6ff;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+body.dragging::after {
+  content: "Drop the .dat file to open it";
+  position: fixed; inset: 12px;
+  display: grid; place-items: center;
+  border: 3px dashed var(--accent); border-radius: 16px;
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  font-size: 22px; font-weight: 600; z-index: 100;
+}
+code, .mono { font-family: var(--mono); font-size: 0.92em; }
+h1, h2, h3 { margin: 0 0 10px; line-height: 1.2; }
+h2 { font-size: 16px; }
+h3 { font-size: 14px; margin-top: 16px; }
+a { color: var(--focus); }
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+.logo { color: var(--accent); font-size: 20px; }
+.file-info { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.top-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+main { max-width: 1400px; margin: 0 auto; padding: 16px; }
+
+/* ---------- buttons & inputs ---------- */
+.btn {
+  font: inherit; cursor: pointer;
+  padding: 6px 12px; border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text);
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+.btn.danger { color: var(--danger); }
+.btn.big { padding: 10px 22px; font-size: 16px; }
+.btn.small { padding: 2px 8px; font-size: 12px; }
+.btn:disabled, .btn:disabled:hover { opacity: 0.55; cursor: not-allowed; border-color: var(--border); }
+.btn.primary:disabled { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+.source-warning { background: var(--warn-bg); color: var(--warn-text); padding: 12px 16px; text-align: center; font-weight: 500; }
+.btn:focus-visible, .icon-btn:focus-visible, .tab:focus-visible, .slot:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 1px;
+}
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.icon-btn {
+  font: inherit; font-size: 12px; cursor: pointer;
+  min-width: 24px; height: 24px; padding: 0 5px;
+  border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--muted);
+}
+.icon-btn:hover { background: var(--surface-2); border-color: var(--border); color: var(--text); }
+.icon-btn.danger:hover { color: var(--danger); }
+
+input[type="text"], input[type="number"], input[type="search"], select, textarea {
+  font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 5px;
+  padding: 4px 7px;
+}
+input.num { width: 110px; font-family: var(--mono); }
+input.num.long { width: 170px; }
+input.str { width: min(100%, 360px); }
+input.small, select.small { padding: 2px 5px; font-size: 12px; }
+input.invalid { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
+input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+.inline { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vec { display: inline-flex; align-items: center; gap: 4px; }
+.vec span { color: var(--muted); font-size: 12px; }
+.vec input.num { width: 100px; }
+.hint { color: var(--muted); font-size: 12px; }
+.error-text { color: var(--danger); font-weight: 600; min-height: 1.4em; margin-top: 6px; }
+.pill { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); margin-left: 8px; vertical-align: middle; }
+.pill.warn { background: var(--warn-bg); color: var(--warn-text); margin: 0; }
+
+/* ---------- welcome ---------- */
+.welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 24px; }
+.drop-zone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  padding: 48px 20px; border: 2px dashed var(--border); border-radius: 14px; background: var(--surface);
+}
+.help { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px; }
+.help ul { padding-left: 20px; margin: 0 0 16px; }
+.help li { margin-bottom: 6px; }
+
+/* ---------- tabs & cards ---------- */
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tab {
+  font: inherit; cursor: pointer; padding: 8px 14px;
+  background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted);
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.card p { margin: 0 0 8px; }
+.profile-tag { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+
+.field { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--surface-2); }
+.field:first-of-type { border-top: none; }
+.field label { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.control { min-width: 0; }
+
+.summary dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.summary dt { color: var(--muted); }
+.summary dd { margin: 0; overflow-wrap: anywhere; }
+
+/* type badges */
+.badge { font-family: var(--mono); font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+.badge.t1, .badge.t2, .badge.t3, .badge.t4 { color: #1565c0; }
+.badge.t5, .badge.t6 { color: #6a1b9a; }
+.badge.t8 { color: #2e7d32; }
+.badge.t9, .badge.t10 { color: #b45309; }
+.badge.t7, .badge.t11, .badge.t12 { color: #ad1457; }
+@media (prefers-color-scheme: dark) {
+  .badge.t1, .badge.t2, .badge.t3, .badge.t4 { color: #79b8ff; }
+  .badge.t5, .badge.t6 { color: #d2a8ff; }
+  .badge.t8 { color: #7ee787; }
+  .badge.t9, .badge.t10 { color: #f0b35a; }
+  .badge.t7, .badge.t11, .badge.t12 { color: #ff9bce; }
+}
+
+/* ---------- tree ---------- */
+.tree { font-size: 13px; overflow-x: auto; }
+.node .children { padding-left: 18px; border-left: 1px dashed var(--border); margin-left: 9px; }
+.row { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 1px 2px; border-radius: 4px; flex-wrap: wrap; }
+.row:hover { background: var(--surface-2); }
+.row .actions { margin-left: auto; display: inline-flex; gap: 2px; opacity: 0; }
+.row:hover .actions, .row:focus-within .actions { opacity: 1; }
+.toggle { font: inherit; width: 18px; height: 18px; padding: 0; border: none; background: none; color: var(--muted); cursor: pointer; }
+.spacer { width: 18px; display: inline-block; }
+.key { font-family: var(--mono); font-weight: 600; }
+.key.idx { color: var(--muted); font-weight: 400; }
+.key.clickable { cursor: pointer; }
+.count { color: var(--muted); font-size: 12px; }
+.desc { color: var(--muted); font-style: italic; font-size: 12px; }
+.add-row { display: flex; align-items: center; gap: 6px; padding: 4px 2px; flex-wrap: wrap; }
+.node .add-row { opacity: .6; }
+.node .add-row:hover, .node .add-row:focus-within { opacity: 1; }
+.tree input.str { width: min(100%, 320px); }
+
+/* ---------- inventory ---------- */
+.inv-layout { display: grid; grid-template-columns: minmax(0, auto) minmax(300px, 1fr); gap: 16px; align-items: start; }
+.inv-layout > div { display: grid; gap: 16px; }
+.slots { display: grid; grid-template-columns: repeat(9, 58px); gap: 4px; margin-bottom: 8px; }
+.slots.hotbar { margin-top: 10px; }
+.inv-top { display: flex; gap: 16px; margin-bottom: 12px; align-items: flex-end; }
+.armour { display: grid; grid-template-columns: repeat(4, 58px); gap: 4px; }
+.slot {
+  position: relative; width: 58px; height: 58px; padding: 3px;
+  font: inherit; font-size: 10px; line-height: 1.1; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
+  text-align: center;
+}
+.slot.filled { background: hsl(var(--hue, 120) 45% 88%); border-color: hsl(var(--hue, 120) 35% 70%); }
+@media (prefers-color-scheme: dark) {
+  .slot.filled { background: hsl(var(--hue, 120) 30% 24%); border-color: hsl(var(--hue, 120) 30% 38%); }
+}
+.slot.selected { outline: 2px solid var(--focus); outline-offset: 1px; }
+.slot-label { color: var(--muted); font-size: 10px; }
+.item-name { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.item-ns { font-size: 8px; color: var(--muted); text-transform: uppercase; }
+.item-count { position: absolute; right: 3px; bottom: 2px; font-weight: 700; font-size: 11px; }
+.item-extra { position: absolute; left: 3px; top: 1px; color: #8e24aa; }
+.slot-detail { position: sticky; top: 70px; max-height: calc(100vh - 90px); overflow: auto; }
+
+/* ---------- tables ---------- */
+.tbl { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.tbl th, .tbl td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--surface-2); vertical-align: top; }
+.tbl th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.tbl input.num { width: 90px; }
+.tbl input.str { width: 200px; }
+
+/* ---------- mods ---------- */
+.mod-entry { border-top: 1px solid var(--surface-2); padding: 8px 0; }
+.mod-path { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+.profile-list { list-style: none; padding: 0; margin: 12px 0 0; columns: 3 220px; }
+.profile-list li { padding: 2px 0; break-inside: avoid; }
+
+/* ---------- raw ---------- */
+.raw-toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.raw-toolbar input[type="search"] { flex: 1 1 260px; }
+.search-results { margin-bottom: 12px; }
+.search-results:empty { display: none; }
+.hit { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 3px 0; border-bottom: 1px solid var(--surface-2); }
+
+/* ---------- modal & toasts ---------- */
+.modal-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / .45); display: grid; place-items: center; z-index: 50; padding: 16px; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; width: min(900px, 100%); max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.modal-head, .modal-foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; }
+.modal-head { border-bottom: 1px solid var(--border); justify-content: space-between; }
+.modal-head h3 { margin: 0; }
+.modal-foot { border-top: 1px solid var(--border); justify-content: flex-end; }
+.modal-body { padding: 12px 16px; overflow: auto; }
+.snbt-input { width: 100%; min-height: 50vh; font-family: var(--mono); font-size: 13px; white-space: pre; margin-top: 8px; }
+
+.toasts { position: fixed; bottom: 16px; right: 16px; display: grid; gap: 8px; z-index: 60; max-width: min(420px, calc(100vw - 32px)); }
+.toast { padding: 10px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 4px 16px rgb(0 0 0 / .15); }
+.toast.error { border-color: var(--danger); color: var(--danger); }
+.toast.warn { background: var(--warn-bg); color: var(--warn-text); }
+
+/* ---------- small screens ---------- */
+@media (max-width: 900px) {
+  .welcome, .inv-layout { grid-template-columns: minmax(0, 1fr); }
+  .slot-detail { position: static; max-height: none; }
+}
+@media (max-width: 620px) {
+  .slots { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+  .armour { grid-template-columns: repeat(4, minmax(0, 1fr)); flex: 1; }
+  .slot { width: auto; height: auto; aspect-ratio: 1; font-size: 8px; }
+  .item-ns { display: none; }
+  .field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .top-actions { margin-left: 0; }
+  .row .actions { opacity: 1; }
+}
+
+/* ---------- app nav (player / world) ---------- */
+.app-nav { display: flex; gap: 4px; }
+.app-nav a { padding: 4px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; font-weight: 500; }
+.app-nav a:hover { color: var(--text); background: var(--surface-2); }
+.app-nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+
+/* ---------- world editor ---------- */
+.btn-row.center { justify-content: center; margin-bottom: 8px; }
+.world-layout { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.world-side, .world-main { display: grid; gap: 16px; min-width: 0; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.coords { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 6px; }
+.coords input.num { width: 84px; }
+.jumps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.warn-box { background: var(--warn-bg); color: var(--warn-text); padding: 8px 10px; border-radius: 6px; font-size: 13px; }
+.block-name { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font-size: 16px; overflow-wrap: anywhere; }
+.swatch { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--border); flex: none;
+  background-image: linear-gradient(45deg, transparent 0 0); }
+.tbl.props { width: auto; margin: 0 0 6px; }
+.tbl.props th { font-weight: 500; padding: 2px 12px 2px 0; }
+.tbl.props td { padding: 2px 0; }
+.set-row { display: flex; gap: 8px; flex-wrap: wrap; }
+input.wide-input { flex: 1 1 220px; width: auto; font-family: var(--mono); font-size: 13px; }
+.map-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.map-head h2 { margin: 0; margin-right: auto; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg-btn { font: inherit; font-size: 13px; padding: 4px 10px; border: none; background: var(--surface); color: var(--muted); cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.seg-btn.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.map-wrap { display: grid; grid-template-columns: 28px minmax(0, 560px) 28px; grid-template-rows: 28px auto 28px; gap: 4px; justify-content: center; }
+.map-wrap canvas { grid-column: 2; grid-row: 2; width: 100%; aspect-ratio: 1; image-rendering: pixelated; border-radius: 4px; border: 1px solid var(--border); cursor: crosshair; }
+.pan { font: inherit; font-size: 11px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); border-radius: 5px; cursor: pointer; }
+.pan:hover { color: var(--text); }
+.pan-n { grid-column: 2; grid-row: 1; }
+.pan-s { grid-column: 2; grid-row: 3; }
+.pan-w { grid-column: 1; grid-row: 2; }
+.pan-e { grid-column: 3; grid-row: 2; }
+.map-hover { text-align: center; min-height: 1.5em; margin: 6px 0 2px; font-size: 13px; }
+.edit-list { margin: 0; padding-left: 22px; max-height: 260px; overflow: auto; }
+.edit-list li { padding: 2px 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .world-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+</style>
 </head>
 <body>
   <header class="topbar">
@@ -21,8 +335,8 @@
     <span id="dirty" class="pill warn" hidden>unsaved changes</span>
     <div class="top-actions">
       <button id="open-btn" class="btn">Open .dat</button>
-      <button id="revert-btn" class="btn">Revert</button>
-      <button id="save-btn" class="btn primary">Download edited file</button>
+      <button id="revert-btn" class="btn" disabled>Revert</button>
+      <button id="save-btn" class="btn primary" disabled title="Open a player file first">Download edited file</button>
     </div>
     <input id="file-input" type="file" accept=".dat,.dat_old,.nbt,application/octet-stream" hidden>
   </header>
@@ -59,6 +373,2059 @@
   </main>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
-  <script type="module" src="js/app.js"></script>
+  <script type="module">
+// ---- js/nbt.js ----
+// Minimal, dependency-free NBT (Named Binary Tag) reader/writer.
+//
+// Java Edition .dat files are big-endian NBT, usually gzip-compressed.
+// Every tag is represented as a plain object: { type, value } where
+//   BYTE/SHORT/INT      -> value: number
+//   LONG                -> value: bigint
+//   FLOAT/DOUBLE        -> value: number
+//   STRING              -> value: string
+//   BYTE_ARRAY          -> value: Int8Array
+//   INT_ARRAY           -> value: Int32Array
+//   LONG_ARRAY          -> value: BigInt64Array
+//   LIST                -> value: tag[], plus elemType: number
+//   COMPOUND            -> value: Map<string, tag>   (Map keeps key order)
+//
+// Unknown/modded data needs no special handling: every tag is kept exactly
+// as read, so a load -> save round trip produces identical NBT.
+
+const T = Object.freeze({
+  END: 0, BYTE: 1, SHORT: 2, INT: 3, LONG: 4, FLOAT: 5, DOUBLE: 6,
+  BYTE_ARRAY: 7, STRING: 8, LIST: 9, COMPOUND: 10, INT_ARRAY: 11, LONG_ARRAY: 12,
+});
+
+const TYPE_NAMES = [
+  'End', 'Byte', 'Short', 'Int', 'Long', 'Float', 'Double',
+  'Byte[]', 'String', 'List', 'Compound', 'Int[]', 'Long[]',
+];
+
+const isNumericType = (t) => t >= T.BYTE && t <= T.DOUBLE;
+const isArrayType = (t) => t === T.BYTE_ARRAY || t === T.INT_ARRAY || t === T.LONG_ARRAY;
+const isContainerType = (t) => t === T.LIST || t === T.COMPOUND;
+
+// ---------- Modified UTF-8 (Java DataOutput.writeUTF) ----------
+
+function decodeMUTF8(bytes) {
+  let out = '';
+  for (let i = 0; i < bytes.length;) {
+    const a = bytes[i++];
+    if (a < 0x80) {
+      out += String.fromCharCode(a);
+    } else if ((a & 0xe0) === 0xc0) {
+      const b = bytes[i++];
+      out += String.fromCharCode(((a & 0x1f) << 6) | (b & 0x3f));
+    } else if ((a & 0xf0) === 0xe0) {
+      const b = bytes[i++], c = bytes[i++];
+      out += String.fromCharCode(((a & 0x0f) << 12) | ((b & 0x3f) << 6) | (c & 0x3f));
+    } else {
+      // Not valid MUTF-8, but some third-party tools write real 4-byte UTF-8.
+      const b = bytes[i++], c = bytes[i++], d = bytes[i++];
+      const cp = ((a & 0x07) << 18) | ((b & 0x3f) << 12) | ((c & 0x3f) << 6) | (d & 0x3f);
+      out += String.fromCodePoint(cp);
+    }
+  }
+  return out;
+}
+
+function encodeMUTF8(str) {
+  const out = [];
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i); // UTF-16 code unit; surrogates are encoded separately
+    if (c !== 0 && c < 0x80) {
+      out.push(c);
+    } else if (c < 0x800) {
+      out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+    } else {
+      out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+    }
+  }
+  if (out.length > 0xffff) throw new Error('String too long for NBT (max 65535 bytes)');
+  return Uint8Array.from(out);
+}
+
+// ---------- Reading ----------
+
+class Reader {
+  constructor(bytes) {
+    this.bytes = bytes;
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.pos = 0;
+  }
+  need(n) {
+    if (this.pos + n > this.bytes.length) {
+      throw new Error(`Unexpected end of data at byte ${this.pos} (file truncated or not NBT)`);
+    }
+  }
+  u8() { this.need(1); return this.view.getUint8(this.pos++); }
+  i8() { this.need(1); return this.view.getInt8(this.pos++); }
+  i16() { this.need(2); const v = this.view.getInt16(this.pos); this.pos += 2; return v; }
+  u16() { this.need(2); const v = this.view.getUint16(this.pos); this.pos += 2; return v; }
+  i32() { this.need(4); const v = this.view.getInt32(this.pos); this.pos += 4; return v; }
+  i64() { this.need(8); const v = this.view.getBigInt64(this.pos); this.pos += 8; return v; }
+  f32() { this.need(4); const v = this.view.getFloat32(this.pos); this.pos += 4; return v; }
+  f64() { this.need(8); const v = this.view.getFloat64(this.pos); this.pos += 8; return v; }
+  str() {
+    const len = this.u16();
+    this.need(len);
+    const s = decodeMUTF8(this.bytes.subarray(this.pos, this.pos + len));
+    this.pos += len;
+    return s;
+  }
+  count() {
+    const n = this.i32();
+    if (n < 0) throw new Error(`Negative array/list length at byte ${this.pos - 4}`);
+    return n;
+  }
+
+  payload(type, depth) {
+    if (depth > 512) throw new Error('NBT nested too deeply');
+    switch (type) {
+      case T.BYTE: return { type, value: this.i8() };
+      case T.SHORT: return { type, value: this.i16() };
+      case T.INT: return { type, value: this.i32() };
+      case T.LONG: return { type, value: this.i64() };
+      case T.FLOAT: return { type, value: this.f32() };
+      case T.DOUBLE: return { type, value: this.f64() };
+      case T.STRING: return { type, value: this.str() };
+      case T.BYTE_ARRAY: {
+        const n = this.count(); this.need(n);
+        const value = new Int8Array(n);
+        for (let i = 0; i < n; i++) value[i] = this.view.getInt8(this.pos + i);
+        this.pos += n;
+        return { type, value };
+      }
+      case T.INT_ARRAY: {
+        const n = this.count(); this.need(n * 4);
+        const value = new Int32Array(n);
+        for (let i = 0; i < n; i++) value[i] = this.i32();
+        return { type, value };
+      }
+      case T.LONG_ARRAY: {
+        const n = this.count(); this.need(n * 8);
+        const value = new BigInt64Array(n);
+        for (let i = 0; i < n; i++) value[i] = this.i64();
+        return { type, value };
+      }
+      case T.LIST: {
+        const elemType = this.u8();
+        const n = this.count();
+        if (elemType > 12) throw new Error(`Unknown list element type ${elemType}`);
+        const value = [];
+        for (let i = 0; i < n; i++) value.push(this.payload(elemType, depth + 1));
+        return { type, elemType, value };
+      }
+      case T.COMPOUND: {
+        const value = new Map();
+        for (;;) {
+          const t = this.u8();
+          if (t === T.END) break;
+          if (t > 12) throw new Error(`Unknown tag type ${t} at byte ${this.pos - 1}`);
+          const name = this.str();
+          value.set(name, this.payload(t, depth + 1));
+        }
+        return { type, value };
+      }
+      default:
+        throw new Error(`Cannot read tag type ${type}`);
+    }
+  }
+}
+
+/** Parse uncompressed NBT bytes. Returns { name, root } where root is a compound tag. */
+function parseNBT(bytes) {
+  const r = new Reader(bytes);
+  const type = r.u8();
+  if (type !== T.COMPOUND) {
+    throw new Error(`Root tag is not a Compound (got type ${type}). Is this really an NBT .dat file?`);
+  }
+  const name = r.str();
+  const root = r.payload(T.COMPOUND, 0);
+  return { name, root, trailingBytes: bytes.length - r.pos };
+}
+
+// ---------- Writing ----------
+
+class Writer {
+  constructor() {
+    this.buf = new Uint8Array(1 << 16);
+    this.view = new DataView(this.buf.buffer);
+    this.pos = 0;
+  }
+  ensure(n) {
+    if (this.pos + n <= this.buf.length) return;
+    let size = this.buf.length * 2;
+    while (size < this.pos + n) size *= 2;
+    const next = new Uint8Array(size);
+    next.set(this.buf.subarray(0, this.pos));
+    this.buf = next;
+    this.view = new DataView(next.buffer);
+  }
+  u8(v) { this.ensure(1); this.view.setUint8(this.pos++, v); }
+  i8(v) { this.ensure(1); this.view.setInt8(this.pos++, v); }
+  i16(v) { this.ensure(2); this.view.setInt16(this.pos, v); this.pos += 2; }
+  u16(v) { this.ensure(2); this.view.setUint16(this.pos, v); this.pos += 2; }
+  i32(v) { this.ensure(4); this.view.setInt32(this.pos, v); this.pos += 4; }
+  i64(v) { this.ensure(8); this.view.setBigInt64(this.pos, BigInt.asIntN(64, BigInt(v))); this.pos += 8; }
+  f32(v) { this.ensure(4); this.view.setFloat32(this.pos, v); this.pos += 4; }
+  f64(v) { this.ensure(8); this.view.setFloat64(this.pos, v); this.pos += 8; }
+  raw(bytes) { this.ensure(bytes.length); this.buf.set(bytes, this.pos); this.pos += bytes.length; }
+  str(s) { const b = encodeMUTF8(s); this.u16(b.length); this.raw(b); }
+
+  payload(tag) {
+    const v = tag.value;
+    switch (tag.type) {
+      case T.BYTE: return this.i8(v);
+      case T.SHORT: return this.i16(v);
+      case T.INT: return this.i32(v);
+      case T.LONG: return this.i64(v);
+      case T.FLOAT: return this.f32(v);
+      case T.DOUBLE: return this.f64(v);
+      case T.STRING: return this.str(v);
+      case T.BYTE_ARRAY: this.i32(v.length); for (const x of v) this.i8(x); return;
+      case T.INT_ARRAY: this.i32(v.length); for (const x of v) this.i32(x); return;
+      case T.LONG_ARRAY: this.i32(v.length); for (const x of v) this.i64(x); return;
+      case T.LIST: {
+        const elemType = v.length === 0 ? (tag.elemType ?? T.END) : v[0].type;
+        for (const el of v) {
+          if (el.type !== elemType) {
+            throw new Error(`List contains mixed types (${TYPE_NAMES[elemType]} and ${TYPE_NAMES[el.type]})`);
+          }
+        }
+        this.u8(elemType);
+        this.i32(v.length);
+        for (const el of v) this.payload(el);
+        return;
+      }
+      case T.COMPOUND:
+        for (const [name, child] of v) {
+          this.u8(child.type);
+          this.str(name);
+          this.payload(child);
+        }
+        this.u8(T.END);
+        return;
+      default:
+        throw new Error(`Cannot write tag type ${tag.type}`);
+    }
+  }
+}
+
+/** Serialise a root compound back to uncompressed NBT bytes. */
+function writeNBT(root, name = '') {
+  const w = new Writer();
+  w.u8(T.COMPOUND);
+  w.str(name);
+  w.payload(root);
+  return w.buf.slice(0, w.pos);
+}
+
+// ---------- Helpers ----------
+
+function cloneTag(tag) {
+  switch (tag.type) {
+    case T.BYTE_ARRAY: return { type: tag.type, value: new Int8Array(tag.value) };
+    case T.INT_ARRAY: return { type: tag.type, value: new Int32Array(tag.value) };
+    case T.LONG_ARRAY: return { type: tag.type, value: new BigInt64Array(tag.value) };
+    case T.LIST: return { type: tag.type, elemType: tag.elemType, value: tag.value.map(cloneTag) };
+    case T.COMPOUND: return { type: tag.type, value: new Map([...tag.value].map(([k, v]) => [k, cloneTag(v)])) };
+    default: return { type: tag.type, value: tag.value };
+  }
+}
+
+/** Default (empty/zero) value for a new tag of the given type. */
+function defaultTag(type, elemType = T.END) {
+  switch (type) {
+    case T.BYTE: case T.SHORT: case T.INT: case T.FLOAT: case T.DOUBLE: return { type, value: 0 };
+    case T.LONG: return { type, value: 0n };
+    case T.STRING: return { type, value: '' };
+    case T.BYTE_ARRAY: return { type, value: new Int8Array(0) };
+    case T.INT_ARRAY: return { type, value: new Int32Array(0) };
+    case T.LONG_ARRAY: return { type, value: new BigInt64Array(0) };
+    case T.LIST: return { type, elemType, value: [] };
+    case T.COMPOUND: return { type, value: new Map() };
+    default: throw new Error(`No default for type ${type}`);
+  }
+}
+
+/** Follow a path of compound keys / list indices. Returns undefined if missing. */
+function getPath(root, path) {
+  let cur = root;
+  for (const key of path) {
+    if (!cur) return undefined;
+    if (cur.type === T.COMPOUND) cur = cur.value.get(String(key));
+    else if (cur.type === T.LIST) cur = cur.value[Number(key)];
+    else return undefined;
+  }
+  return cur;
+}
+
+/** Coerce a user-entered value into a valid value for a numeric tag type. */
+function coerceNumber(type, input) {
+  const s = String(input).trim();
+  if (type === T.LONG) {
+    const big = BigInt(s.replace(/[lL]$/, ''));
+    return BigInt.asIntN(64, big);
+  }
+  const n = Number(s);
+  if (!Number.isFinite(n) && !/^[+-]?(Infinity|NaN)$/.test(s)) throw new Error(`"${s}" is not a number`);
+  switch (type) {
+    case T.BYTE: return clampInt(n, -128, 127);
+    case T.SHORT: return clampInt(n, -32768, 32767);
+    case T.INT: return clampInt(n, -2147483648, 2147483647);
+    case T.FLOAT: return Math.fround(n);
+    case T.DOUBLE: return n;
+    default: throw new Error(`Type ${TYPE_NAMES[type]} is not numeric`);
+  }
+}
+
+function clampInt(n, min, max) {
+  if (!Number.isInteger(n)) throw new Error(`${n} must be a whole number`);
+  if (n < min || n > max) throw new Error(`${n} is out of range (${min} to ${max})`);
+  return n;
+}
+
+// ---- js/snbt.js ----
+// SNBT (stringified NBT) - the text format used by /data and /give.
+// Used for "edit as text" on any subtree, which is the escape hatch for
+// modded data the editor has no dedicated UI for.
+
+
+const SAFE_KEY = /^[A-Za-z0-9._+-]+$/;
+
+function quote(s) {
+  const q = s.includes('"') && !s.includes("'") ? "'" : '"';
+  let out = q;
+  for (const ch of s) {
+    if (ch === '\\') out += '\\\\';
+    else if (ch === q) out += '\\' + q;
+    else if (ch === '\n') out += '\\n';
+    else if (ch === '\r') out += '\\r';
+    else if (ch === '\t') out += '\\t';
+    else out += ch;
+  }
+  return out + q;
+}
+
+function fmtFloat(n) {
+  if (Number.isNaN(n)) return 'NaN';
+  if (n === Infinity) return 'Infinity';
+  if (n === -Infinity) return '-Infinity';
+  return String(n);
+}
+
+/** Shortest decimal string that round-trips through float32. */
+function fmtFloat32(n) {
+  if (!Number.isFinite(n)) return fmtFloat(n);
+  for (let p = 1; p <= 9; p++) {
+    const s = String(Number(n.toPrecision(p)));
+    if (Math.fround(Number(s)) === n) return s;
+  }
+  return String(n);
+}
+
+/**
+ * Convert a tag to SNBT text.
+ * @param {object} tag
+ * @param {{indent?: number}} opts  indent > 0 pretty-prints.
+ */
+function toSNBT(tag, opts = {}) {
+  const indent = opts.indent ?? 0;
+  const pad = (d) => (indent ? '\n' + ' '.repeat(indent * d) : '');
+  const sep = indent ? ', ' : ',';
+
+  const walk = (t, depth) => {
+    switch (t.type) {
+      case T.BYTE: return `${t.value}b`;
+      case T.SHORT: return `${t.value}s`;
+      case T.INT: return String(t.value);
+      case T.LONG: return `${t.value}L`;
+      case T.FLOAT: return `${fmtFloat32(t.value)}f`;
+      case T.DOUBLE: return `${fmtFloat(t.value)}d`;
+      case T.STRING: return quote(t.value);
+      case T.BYTE_ARRAY: return `[B;${[...t.value].map((x) => x + 'B').join(sep)}]`;
+      case T.INT_ARRAY: return `[I;${[...t.value].join(sep)}]`;
+      case T.LONG_ARRAY: return `[L;${[...t.value].map((x) => x + 'L').join(sep)}]`;
+      case T.LIST: {
+        if (t.value.length === 0) return '[]';
+        const simple = t.value.every((el) => el.type !== T.COMPOUND && el.type !== T.LIST);
+        if (simple || !indent) return `[${t.value.map((el) => walk(el, depth + 1)).join(sep)}]`;
+        return `[${t.value.map((el) => pad(depth + 1) + walk(el, depth + 1)).join(',')}${pad(depth)}]`;
+      }
+      case T.COMPOUND: {
+        if (t.value.size === 0) return '{}';
+        const parts = [...t.value].map(([k, v]) =>
+          `${pad(depth + 1)}${SAFE_KEY.test(k) ? k : quote(k)}:${indent ? ' ' : ''}${walk(v, depth + 1)}`);
+        return `{${parts.join(',')}${pad(depth)}}`;
+      }
+      default: throw new Error(`Unknown tag type ${t.type}`);
+    }
+  };
+  return walk(tag, 0);
+}
+
+// ---------- Parser ----------
+
+const NUM_PATTERNS = [
+  [/^[-+]?\d+[bB]$/, T.BYTE],
+  [/^[-+]?\d+[sS]$/, T.SHORT],
+  [/^[-+]?\d+[lL]$/, T.LONG],
+  [/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?[fF]$/, T.FLOAT],
+  [/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?[dD]$/, T.DOUBLE],
+  [/^[-+]?\d+$/, T.INT],
+  [/^[-+]?(\d+\.\d*|\.\d+|\d+[eE][-+]?\d+|\d+\.\d*[eE][-+]?\d+|\.\d+[eE][-+]?\d+)$/, T.DOUBLE],
+];
+
+const RANGES = {
+  [T.BYTE]: [-128, 127],
+  [T.SHORT]: [-32768, 32767],
+  [T.INT]: [-2147483648, 2147483647],
+};
+
+class Parser {
+  constructor(src) { this.s = src; this.i = 0; }
+
+  error(msg) {
+    const before = this.s.slice(0, this.i);
+    const line = before.split('\n').length;
+    const col = this.i - before.lastIndexOf('\n');
+    return new Error(`${msg} (line ${line}, column ${col})`);
+  }
+  ws() { while (this.i < this.s.length && /\s/.test(this.s[this.i])) this.i++; }
+  peek() { this.ws(); return this.s[this.i]; }
+  expect(ch) {
+    if (this.peek() !== ch) throw this.error(`Expected '${ch}' but found '${this.s[this.i] ?? 'end of input'}'`);
+    this.i++;
+  }
+
+  quoted() {
+    const q = this.s[this.i++];
+    let out = '';
+    while (this.i < this.s.length) {
+      const ch = this.s[this.i++];
+      if (ch === q) return out;
+      if (ch === '\\') {
+        const e = this.s[this.i++];
+        if (e === 'n') out += '\n';
+        else if (e === 't') out += '\t';
+        else if (e === 'r') out += '\r';
+        else if (e === 'u') { out += String.fromCharCode(parseInt(this.s.slice(this.i, this.i + 4), 16)); this.i += 4; }
+        else out += e;
+      } else out += ch;
+    }
+    throw this.error('Unterminated string');
+  }
+
+  unquoted() {
+    const start = this.i;
+    while (this.i < this.s.length && SAFE_KEY.test(this.s[this.i])) this.i++;
+    if (start === this.i) throw this.error(`Unexpected character '${this.s[this.i] ?? 'end of input'}'`);
+    return this.s.slice(start, this.i);
+  }
+
+  key() {
+    const c = this.peek();
+    return c === '"' || c === "'" ? this.quoted() : this.unquoted();
+  }
+
+  value() {
+    const c = this.peek();
+    if (c === '{') return this.compound();
+    if (c === '[') return this.listOrArray();
+    if (c === '"' || c === "'") return { type: T.STRING, value: this.quoted() };
+    return this.scalar(this.unquoted());
+  }
+
+  scalar(tok) {
+    if (tok === 'true') return { type: T.BYTE, value: 1 };
+    if (tok === 'false') return { type: T.BYTE, value: 0 };
+    for (const [re, type] of NUM_PATTERNS) {
+      if (!re.test(tok)) continue;
+      const body = /[bBsSlLfFdD]$/.test(tok) && type !== T.INT ? tok.slice(0, -1) : tok;
+      if (type === T.LONG) return { type, value: BigInt.asIntN(64, BigInt(body)) };
+      const n = Number(body);
+      if (RANGES[type]) {
+        const [min, max] = RANGES[type];
+        if (n < min || n > max) {
+          if (type === T.INT) break; // fall through to plain string like vanilla
+          throw this.error(`${tok} is out of range for ${type === T.BYTE ? 'Byte' : 'Short'}`);
+        }
+      }
+      return { type, value: type === T.FLOAT ? Math.fround(n) : n };
+    }
+    return { type: T.STRING, value: tok };
+  }
+
+  compound() {
+    this.expect('{');
+    const value = new Map();
+    if (this.peek() === '}') { this.i++; return { type: T.COMPOUND, value }; }
+    for (;;) {
+      const k = this.key();
+      this.expect(':');
+      value.set(k, this.value());
+      const c = this.peek();
+      if (c === ',') { this.i++; if (this.peek() === '}') { this.i++; break; } continue; }
+      if (c === '}') { this.i++; break; }
+      throw this.error(`Expected ',' or '}' in compound`);
+    }
+    return { type: T.COMPOUND, value };
+  }
+
+  listOrArray() {
+    this.expect('[');
+    const m = /^\s*([BIL])\s*;/.exec(this.s.slice(this.i));
+    if (m) {
+      this.i += m[0].length;
+      return this.typedArray(m[1]);
+    }
+    const items = [];
+    if (this.peek() === ']') { this.i++; return { type: T.LIST, elemType: T.END, value: items }; }
+    for (;;) {
+      items.push(this.value());
+      const c = this.peek();
+      if (c === ',') { this.i++; if (this.peek() === ']') { this.i++; break; } continue; }
+      if (c === ']') { this.i++; break; }
+      throw this.error(`Expected ',' or ']' in list`);
+    }
+    const elemType = items[0].type;
+    if (items.some((x) => x.type !== elemType)) throw this.error('All elements of a list must be the same type');
+    return { type: T.LIST, elemType, value: items };
+  }
+
+  typedArray(kind) {
+    const nums = [];
+    if (this.peek() !== ']') {
+      for (;;) {
+        const tok = this.unquoted();
+        nums.push(tok);
+        const c = this.peek();
+        if (c === ',') { this.i++; if (this.peek() === ']') break; continue; }
+        if (c === ']') break;
+        throw this.error(`Expected ',' or ']' in array`);
+      }
+    }
+    this.expect(']');
+    const strip = (t) => t.replace(/[bBlL]$/, '');
+    if (kind === 'B') return { type: T.BYTE_ARRAY, value: Int8Array.from(nums, (t) => this.intIn(strip(t), -128, 127)) };
+    if (kind === 'I') return { type: T.INT_ARRAY, value: Int32Array.from(nums, (t) => this.intIn(t, -2147483648, 2147483647)) };
+    return { type: T.LONG_ARRAY, value: BigInt64Array.from(nums, (t) => BigInt.asIntN(64, BigInt(strip(t)))) };
+  }
+
+  intIn(tok, min, max) {
+    if (!/^[-+]?\d+$/.test(tok)) throw this.error(`"${tok}" is not a whole number`);
+    const n = Number(tok);
+    if (n < min || n > max) throw this.error(`${tok} out of range`);
+    return n;
+  }
+}
+
+/** Parse SNBT text into a tag. Throws Error with line/column on bad input. */
+function parseSNBT(src) {
+  const p = new Parser(src);
+  const v = p.value();
+  p.ws();
+  if (p.i < src.length) throw p.error('Unexpected text after value');
+  return v;
+}
+
+// ---- js/compression.js ----
+// Detects and applies the compression used by a .dat file.
+// Uses the built-in Compression Streams API (all modern browsers, Node 18+).
+
+const Compression = Object.freeze({ GZIP: 'gzip', ZLIB: 'zlib', NONE: 'none' });
+
+function detectCompression(bytes) {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return Compression.GZIP;
+  // zlib header: CMF 0x78, and (CMF*256 + FLG) divisible by 31
+  if (bytes[0] === 0x78 && ((bytes[0] << 8) | bytes[1]) % 31 === 0) return Compression.ZLIB;
+  return Compression.NONE;
+}
+
+async function pipe(bytes, stream) {
+  const out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+  return new Uint8Array(await out.arrayBuffer());
+}
+
+async function decompress(bytes) {
+  const kind = detectCompression(bytes);
+  if (kind === Compression.GZIP) return { kind, data: await pipe(bytes, new DecompressionStream('gzip')) };
+  if (kind === Compression.ZLIB) return { kind, data: await pipe(bytes, new DecompressionStream('deflate')) };
+  return { kind, data: bytes };
+}
+
+async function compress(bytes, kind) {
+  if (kind === Compression.GZIP) return pipe(bytes, new CompressionStream('gzip'));
+  if (kind === Compression.ZLIB) return pipe(bytes, new CompressionStream('deflate'));
+  return bytes;
+}
+
+// ---- js/profiles.js ----
+// "Profiles" describe what the data in a player file means, so the editor can
+// show friendly labels and controls instead of raw tags.
+//
+// The vanilla game is just the built-in profile. Mods are handled the same
+// way: a profile claims some keys/paths and (optionally) describes fields.
+// Anything no profile claims is still shown and editable in the raw tree,
+// so the editor never hides or drops data it doesn't understand.
+//
+// Profile format (also accepted as JSON via "Import profile" in the UI):
+// {
+//   "id": "curios",                       // unique
+//   "name": "Curios API",
+//   "description": "Extra accessory slots",
+//   "url": "https://...",                 // optional
+//   "claims": [                           // which data this profile explains
+//     { "path": ["ForgeCaps", "curios:inventory"], "label": "Curios slots",
+//       "description": "..." },
+//     { "namespace": "curios" }           // any key named "curios:..." anywhere we scan
+//   ],
+//   "sections": [                         // optional friendly editors
+//     { "title": "Curios", "fields": [
+//         { "path": ["ForgeCaps", "curios:inventory", "SomeValue"], "label": "Some value",
+//           "hint": "shown under the input", "min": 0, "max": 10,
+//           "options": { "0": "Off", "1": "On" },   // render as dropdown
+//           "bool": true,                             // render a 0/1 byte as checkbox
+//           "vector": ["X", "Y", "Z"],                // list / int array as N inputs
+//           "timestamp": true                         // long millis -> date
+//         } ] } ]
+// }
+
+const GAME_MODES = { 0: 'Survival', 1: 'Creative', 2: 'Adventure', 3: 'Spectator' };
+
+// Every top-level key the vanilla game is known to write in a player file
+// (across versions). Keys not in this set are listed on the "Mods & extra" tab.
+const VANILLA_KEYS = new Set([
+  'AbsorptionAmount', 'Air', 'Attributes', 'attributes', 'Brain', 'DataVersion', 'DeathTime',
+  'Dimension', 'EnderItems', 'FallDistance', 'fall_distance', 'FallFlying', 'Fire',
+  'foodExhaustionLevel', 'foodLevel', 'foodSaturationLevel', 'foodTickTimer', 'Health',
+  'HurtByTimestamp', 'HurtTime', 'Invulnerable', 'Inventory', 'LastDeathLocation', 'Motion',
+  'OnGround', 'PortalCooldown', 'Pos', 'Rotation', 'Score', 'SelectedItemSlot', 'SelectedItem',
+  'SleepTimer', 'SleepingX', 'SleepingY', 'SleepingZ', 'sleeping_pos',
+  'SpawnX', 'SpawnY', 'SpawnZ', 'SpawnAngle', 'SpawnDimension', 'SpawnForced', 'respawn',
+  'UUID', 'UUIDMost', 'UUIDLeast', 'XpLevel', 'XpP', 'XpSeed', 'XpTotal', 'abilities',
+  'active_effects', 'ActiveEffects', 'enteredNetherPosition', 'playerGameType',
+  'previousPlayerGameType', 'recipeBook', 'RootVehicle', 'seenCredits', 'ShoulderEntityLeft',
+  'ShoulderEntityRight', 'warden_spawn_tracker', 'current_explosion_impact_pos',
+  'ignore_fall_damage_from_current_explosion', 'current_impulse_context_reset_grace_time',
+  'spawn_extra_particles_on_fall', 'equipment', 'ender_pearls', 'Tags', 'CustomName',
+  'CustomNameVisible', 'Silent', 'NoGravity', 'Glowing', 'TicksFrozen', 'HasVisualFire',
+  'Passengers', 'Leash', 'leash', 'HandItems', 'ArmorItems', 'HandDropChances',
+  'ArmorDropChances', 'CanPickUpLoot', 'PersistenceRequired', 'LeftHanded', 'DeathLootTable',
+  'Team', 'data', 'drop_chances', 'body_armor_item', 'body_armor_drop_chance',
+]);
+
+// Well-known "bucket" compounds where mod loaders / server software store
+// per-mod data. Each child of these is listed separately on the mods tab.
+const MOD_CONTAINERS = {
+  ForgeCaps: 'Forge capabilities (one entry per mod capability)',
+  ForgeData: 'Forge persistent data (mods put arbitrary tags here)',
+  'neoforge:attachments': 'NeoForge data attachments',
+  NeoForgeData: 'NeoForge persistent data',
+  cardinal_components: 'Cardinal Components API (Fabric/Quilt mods)',
+  'fabric:attachments': 'Fabric data attachments API',
+  BukkitValues: 'Bukkit/Spigot/Paper plugin data (PersistentDataContainer)',
+};
+
+const vanilla = {
+  id: 'vanilla',
+  name: 'Minecraft (vanilla)',
+  builtin: true,
+  sections: [
+    {
+      title: 'Status',
+      fields: [
+        { path: ['Health'], label: 'Health', hint: '20 = 10 hearts', min: 0 },
+        { path: ['AbsorptionAmount'], label: 'Absorption (golden hearts)', min: 0 },
+        { path: ['foodLevel'], label: 'Food level', hint: '0–20', min: 0, max: 20 },
+        { path: ['foodSaturationLevel'], label: 'Saturation', hint: 'cannot usefully exceed food level', min: 0, max: 20 },
+        { path: ['foodExhaustionLevel'], label: 'Exhaustion', hint: '0–4, hunger drops at 4', min: 0 },
+        { path: ['Air'], label: 'Air', hint: '300 = full breath', max: 300 },
+        { path: ['Fire'], label: 'Fire ticks', hint: '-20 = not burning' },
+        { path: ['FallDistance'], label: 'Fall distance' },
+        { path: ['fall_distance'], label: 'Fall distance' },
+        { path: ['Invulnerable'], label: 'Invulnerable', bool: true },
+        { path: ['OnGround'], label: 'On ground', bool: true },
+        { path: ['FallFlying'], label: 'Gliding with elytra', bool: true },
+        { path: ['seenCredits'], label: 'Has seen end credits', bool: true },
+        { path: ['Score'], label: 'Score (shown on death screen)' },
+      ],
+    },
+    {
+      title: 'Game mode & experience',
+      fields: [
+        { path: ['playerGameType'], label: 'Game mode', options: GAME_MODES },
+        { path: ['previousPlayerGameType'], label: 'Previous game mode', options: { '-1': 'None', ...GAME_MODES } },
+        { path: ['XpLevel'], label: 'XP level', min: 0 },
+        { path: ['XpP'], label: 'Progress to next level', hint: '0.0 – 1.0', min: 0, max: 1 },
+        { path: ['XpTotal'], label: 'Total XP (score)', min: 0 },
+        { path: ['XpSeed'], label: 'Enchanting seed' },
+        { path: ['SelectedItemSlot'], label: 'Selected hotbar slot', hint: '0–8', min: 0, max: 8 },
+      ],
+    },
+    {
+      title: 'Location',
+      fields: [
+        { path: ['Dimension'], label: 'Dimension', hint: 'e.g. minecraft:overworld, minecraft:the_nether, minecraft:the_end' },
+        { path: ['Pos'], label: 'Position', vector: ['X', 'Y', 'Z'] },
+        { path: ['Rotation'], label: 'Rotation', vector: ['Yaw', 'Pitch'] },
+        { path: ['Motion'], label: 'Motion', vector: ['dX', 'dY', 'dZ'] },
+        // pre-1.21.5 spawn point
+        { path: ['SpawnX'], label: 'Spawn X' },
+        { path: ['SpawnY'], label: 'Spawn Y' },
+        { path: ['SpawnZ'], label: 'Spawn Z' },
+        { path: ['SpawnDimension'], label: 'Spawn dimension' },
+        { path: ['SpawnForced'], label: 'Spawn forced', bool: true },
+        // 1.21.5+ spawn point
+        { path: ['respawn', 'pos'], label: 'Spawn position', vector: ['X', 'Y', 'Z'] },
+        { path: ['respawn', 'dimension'], label: 'Spawn dimension' },
+        { path: ['respawn', 'angle'], label: 'Spawn angle' },
+        { path: ['respawn', 'forced'], label: 'Spawn forced', bool: true },
+        { path: ['LastDeathLocation', 'dimension'], label: 'Last death dimension' },
+        { path: ['LastDeathLocation', 'pos'], label: 'Last death position', vector: ['X', 'Y', 'Z'] },
+      ],
+    },
+    {
+      title: 'Abilities',
+      fields: [
+        { path: ['abilities', 'mayfly'], label: 'Allowed to fly', bool: true },
+        { path: ['abilities', 'flying'], label: 'Currently flying', bool: true },
+        { path: ['abilities', 'invulnerable'], label: 'Invulnerable (creative-style)', bool: true },
+        { path: ['abilities', 'instabuild'], label: 'Instant build (creative)', bool: true },
+        { path: ['abilities', 'mayBuild'], label: 'May build', bool: true },
+        { path: ['abilities', 'flySpeed'], label: 'Fly speed', hint: 'default 0.05' },
+        { path: ['abilities', 'walkSpeed'], label: 'Walk speed', hint: 'default 0.1' },
+      ],
+    },
+  ],
+};
+
+// Built-in descriptions for mod loaders, server software and some popular
+// mods. These only add labels – they don't need to know the data's layout.
+const builtinMods = [
+  {
+    id: 'forge', name: 'Forge', builtin: true,
+    claims: [
+      { path: ['ForgeCaps'], label: 'Forge capabilities' },
+      { path: ['ForgeData'], label: 'Forge persistent data' },
+      { path: ['ForgeData', 'PlayerPersisted'], label: 'Data kept across death' },
+      { namespace: 'forge' },
+    ],
+  },
+  {
+    id: 'neoforge', name: 'NeoForge', builtin: true,
+    claims: [
+      { path: ['neoforge:attachments'], label: 'NeoForge data attachments' },
+      { path: ['NeoForgeData'], label: 'NeoForge persistent data' },
+      { namespace: 'neoforge' },
+    ],
+  },
+  {
+    id: 'fabric', name: 'Fabric / Quilt', builtin: true,
+    claims: [
+      { path: ['cardinal_components'], label: 'Cardinal Components data' },
+      { path: ['fabric:attachments'], label: 'Fabric data attachments' },
+      { namespace: 'fabric' },
+    ],
+  },
+  {
+    id: 'bukkit', name: 'Bukkit / Spigot / Paper', builtin: true,
+    claims: [
+      { path: ['BukkitValues'], label: 'Plugin data (PersistentDataContainer)' },
+      { path: ['bukkit'], label: 'Bukkit player info' },
+      { path: ['Paper'], label: 'Paper extra data' },
+      { path: ['Paper.Origin'], label: 'Paper: origin position' },
+      { path: ['Paper.OriginWorld'], label: 'Paper: origin world' },
+      { path: ['Paper.SpawnReason'], label: 'Paper: spawn reason' },
+      { path: ['Spigot.ticksLived'], label: 'Spigot: ticks lived' },
+      { path: ['WorldUUIDMost'], label: 'Bukkit: world UUID (most)' },
+      { path: ['WorldUUIDLeast'], label: 'Bukkit: world UUID (least)' },
+      { path: ['bukkit.updateLevel'], label: 'Bukkit: update level' },
+      { namespace: 'bukkit' },
+    ],
+    sections: [
+      {
+        title: 'Bukkit player info',
+        fields: [
+          { path: ['bukkit', 'lastKnownName'], label: 'Last known name' },
+          { path: ['bukkit', 'firstPlayed'], label: 'First played', timestamp: true },
+          { path: ['bukkit', 'lastPlayed'], label: 'Last played', timestamp: true },
+          { path: ['Paper', 'LastLogin'], label: 'Last login', timestamp: true },
+          { path: ['Paper', 'LastSeen'], label: 'Last seen', timestamp: true },
+        ],
+      },
+    ],
+  },
+  { id: 'curios', name: 'Curios API', builtin: true, claims: [{ namespace: 'curios', label: 'Curios accessory slots' }] },
+  { id: 'trinkets', name: 'Trinkets', builtin: true, claims: [{ namespace: 'trinkets', label: 'Trinkets accessory slots' }] },
+  { id: 'origins', name: 'Origins', builtin: true, claims: [{ namespace: 'origins', label: 'Chosen origin' }, { namespace: 'apoli', label: 'Origin powers (Apoli)' }] },
+  { id: 'ftbquests', name: 'FTB mods', builtin: true, claims: [{ namespace: 'ftbquests' }, { namespace: 'ftbteams' }, { namespace: 'ftbchunks' }, { namespace: 'ftbessentials' }] },
+  { id: 'pehkui', name: 'Pehkui', builtin: true, claims: [{ namespace: 'pehkui', label: 'Player scale' }] },
+  { id: 'waystones', name: 'Waystones', builtin: true, claims: [{ namespace: 'waystones', label: 'Activated waystones' }, { path: ['ForgeData', 'PlayerPersisted', 'WaystonesData'], label: 'Activated waystones' }] },
+  { id: 'botania', name: 'Botania', builtin: true, claims: [{ namespace: 'botania' }] },
+  { id: 'create', name: 'Create', builtin: true, claims: [{ namespace: 'create' }] },
+  { id: 'ae2', name: 'Applied Energistics 2', builtin: true, claims: [{ namespace: 'ae2' }] },
+  { id: 'mekanism', name: 'Mekanism', builtin: true, claims: [{ namespace: 'mekanism' }] },
+  { id: 'twilightforest', name: 'Twilight Forest', builtin: true, claims: [{ namespace: 'twilightforest' }] },
+  { id: 'tconstruct', name: "Tinkers' Construct", builtin: true, claims: [{ namespace: 'tconstruct' }] },
+  { id: 'ars_nouveau', name: 'Ars Nouveau', builtin: true, claims: [{ namespace: 'ars_nouveau', label: 'Mana & spells' }] },
+  { id: 'irons_spellbooks', name: "Iron's Spells 'n Spellbooks", builtin: true, claims: [{ namespace: 'irons_spellbooks', label: 'Mana & spells' }] },
+  { id: 'sophisticatedbackpacks', name: 'Sophisticated Backpacks', builtin: true, claims: [{ namespace: 'sophisticatedbackpacks' }] },
+  { id: 'journeymap', name: 'JourneyMap', builtin: true, claims: [{ namespace: 'journeymap' }] },
+  { id: 'xaero', name: "Xaero's maps", builtin: true, claims: [{ namespace: 'xaerominimap' }, { namespace: 'xaeroworldmap' }] },
+];
+
+const BUILTIN_PROFILES = [vanilla, ...builtinMods];
+
+const STORAGE_KEY = 'datEditor.userProfiles';
+
+function loadUserProfiles() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveUserProfiles(list) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+}
+
+/** Validate a user-supplied profile object; throws with a readable message. */
+function validateProfile(p) {
+  if (!p || typeof p !== 'object') throw new Error('Profile must be a JSON object');
+  if (typeof p.id !== 'string' || !p.id) throw new Error('Profile needs an "id" string');
+  if (typeof p.name !== 'string' || !p.name) throw new Error('Profile needs a "name" string');
+  for (const c of p.claims ?? []) {
+    if (!Array.isArray(c.path) && typeof c.namespace !== 'string') {
+      throw new Error('Each claim needs a "path" array or a "namespace" string');
+    }
+  }
+  for (const s of p.sections ?? []) {
+    if (!Array.isArray(s.fields)) throw new Error(`Section "${s.title}" needs a "fields" array`);
+    for (const f of s.fields) if (!Array.isArray(f.path)) throw new Error('Each field needs a "path" array');
+  }
+  return { ...p, builtin: false };
+}
+
+/** Find which profile explains a given path (exact path claim wins over namespace claim). */
+function findClaim(profiles, path) {
+  const key = String(path[path.length - 1]);
+  const ns = key.includes(':') ? key.split(':')[0] : null;
+  for (const p of profiles) {
+    for (const c of p.claims ?? []) {
+      if (c.path && c.path.length === path.length && c.path.every((k, i) => String(k) === String(path[i]))) {
+        return { profile: p, claim: c };
+      }
+    }
+  }
+  if (ns) {
+    for (const p of profiles) {
+      for (const c of p.claims ?? []) if (c.namespace === ns) return { profile: p, claim: c };
+    }
+  }
+  return null;
+}
+
+// Approximate Java Edition version for a DataVersion number.
+const DATA_VERSIONS = [
+  [1139, '1.12'], [1343, '1.12.2'], [1519, '1.13'], [1631, '1.13.2'], [1952, '1.14'],
+  [1976, '1.14.4'], [2225, '1.15'], [2230, '1.15.2'], [2566, '1.16'], [2586, '1.16.5'],
+  [2724, '1.17'], [2730, '1.17.1'], [2860, '1.18'], [2975, '1.18.2'], [3105, '1.19'],
+  [3120, '1.19.2'], [3218, '1.19.3'], [3337, '1.19.4'], [3463, '1.20'], [3465, '1.20.1'],
+  [3578, '1.20.2'], [3698, '1.20.3'], [3700, '1.20.4'], [3837, '1.20.5'], [3839, '1.20.6'],
+  [3953, '1.21'], [3955, '1.21.1'], [4080, '1.21.2'], [4082, '1.21.3'], [4189, '1.21.4'],
+  [4325, '1.21.5'], [4435, '1.21.6'], [4438, '1.21.7'], [4440, '1.21.8'],
+];
+
+function versionForDataVersion(dv) {
+  if (dv == null) return 'unknown (pre-1.9 or not set)';
+  let best = null;
+  for (const [v, name] of DATA_VERSIONS) {
+    if (v === dv) return name;
+    if (v < dv) best = name;
+  }
+  if (!best) return 'older than 1.12';
+  const last = DATA_VERSIONS[DATA_VERSIONS.length - 1];
+  return dv > last[0] ? `newer than ${last[1]}` : `about ${best}`;
+}
+
+// DataVersion thresholds for format changes
+const DV = {
+  ITEM_COMPONENTS: 3837, // 1.20.5: Count/tag -> count/components
+  EQUIPMENT_COMPOUND: 4325, // 1.21.5: armour/offhand moved to "equipment"
+};
+
+// ---- js/ui.js ----
+// Small DOM helpers and the reusable editors (single field + full NBT tree).
+
+
+
+/** Create an element: h('div', {class: 'x', onclick: fn}, child, 'text', ...) */
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+/** Append children to an element, skipping null/false (native append would print "null"). */
+function add(el, ...children) {
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+/** Shortest decimal text for a numeric tag. */
+function fmtValue(tag) {
+  if (tag.type === T.FLOAT && Number.isFinite(tag.value)) {
+    for (let p = 1; p <= 9; p++) {
+      const s = String(Number(tag.value.toPrecision(p)));
+      if (Math.fround(Number(s)) === tag.value) return s;
+    }
+  }
+  return String(tag.value);
+}
+
+function uuidFromIntArray(arr) {
+  if (!arr || arr.length !== 4) return null;
+  const hex = [...arr].map((n) => (n >>> 0).toString(16).padStart(8, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function uuidFromLongs(most, least) {
+  const hex = (v) => BigInt.asUintN(64, v).toString(16).padStart(16, '0');
+  const s = hex(most) + hex(least);
+  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`;
+}
+
+/** Short human summary of a tag (for collapsed rows). */
+function summarize(tag) {
+  switch (tag.type) {
+    case T.COMPOUND: return `${tag.value.size} ${tag.value.size === 1 ? 'entry' : 'entries'}`;
+    case T.LIST: return `${tag.value.length} × ${TYPE_NAMES[tag.value[0]?.type ?? tag.elemType ?? 0]}`;
+    case T.BYTE_ARRAY: case T.INT_ARRAY: case T.LONG_ARRAY: return `${tag.value.length} values`;
+    case T.STRING: return JSON.stringify(tag.value.length > 60 ? tag.value.slice(0, 60) + '…' : tag.value);
+    default: return fmtValue(tag);
+  }
+}
+
+// ---------- Modal (used for SNBT editing) ----------
+
+function openModal(title, body, buttons) {
+  const backdrop = h('div', { class: 'modal-backdrop' });
+  const close = () => backdrop.remove();
+  const dialog = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true' },
+    h('div', { class: 'modal-head' }, h('h3', {}, title), h('button', { class: 'icon-btn', title: 'Close', onclick: close }, '✕')),
+    h('div', { class: 'modal-body' }, body),
+    h('div', { class: 'modal-foot' }, buttons.map((b) =>
+      h('button', { class: b.primary ? 'btn primary' : 'btn', onclick: () => { if (b.action() !== false) close(); } }, b.label))),
+  );
+  backdrop.append(dialog);
+  backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) close(); });
+  document.addEventListener('keydown', function esc(e) {
+    if (e.key === 'Escape') { close(); document.removeEventListener('keydown', esc); }
+  });
+  document.body.append(backdrop);
+  return close;
+}
+
+/**
+ * Show a modal to edit a tag as SNBT text. onApply(newTag) is called with the
+ * parsed tag; it should replace the original in its parent.
+ */
+function editAsSNBT(title, tag, onApply) {
+  const ta = h('textarea', { class: 'snbt-input', spellcheck: false });
+  ta.value = toSNBT(tag, { indent: 2 });
+  const err = h('div', { class: 'error-text' });
+  const typeWarn = h('div', { class: 'hint' },
+    'Type suffixes matter: 1b = Byte, 1s = Short, 1 = Int, 1L = Long, 1.0f = Float, 1.0d = Double. ',
+    'Mods usually expect the exact type they wrote, so keep the suffixes the same.');
+  openModal(title, [typeWarn, ta, err], [
+    { label: 'Cancel', action: () => {} },
+    {
+      label: 'Apply', primary: true,
+      action: () => {
+        try {
+          const parsed = parseSNBT(ta.value);
+          onApply(parsed);
+        } catch (e) {
+          err.textContent = e.message;
+          return false;
+        }
+      },
+    },
+  ]);
+  setTimeout(() => ta.focus(), 0);
+}
+
+// ---------- Single value editor ----------
+
+/**
+ * Build an input control bound to a tag. Changes are written into the tag
+ * and onChange() is called. `field` may contain bool/options/vector/timestamp/min/max.
+ */
+function valueEditor(tag, field = {}, onChange = () => {}) {
+  const markError = (input, msg) => {
+    input.classList.toggle('invalid', !!msg);
+    input.title = msg || '';
+  };
+
+  if (field.bool && isNumericType(tag.type)) {
+    return h('input', {
+      type: 'checkbox', checked: Number(tag.value) !== 0,
+      onchange: (e) => { tag.value = tag.type === T.LONG ? BigInt(e.target.checked ? 1 : 0) : (e.target.checked ? 1 : 0); onChange(); },
+    });
+  }
+
+  if (field.options && isNumericType(tag.type)) {
+    const current = String(tag.value);
+    const opts = { ...field.options };
+    if (!(current in opts)) opts[current] = `Unknown (${current})`;
+    const sel = h('select', {
+      onchange: (e) => { tag.value = coerceNumber(tag.type, e.target.value); onChange(); },
+    }, Object.entries(opts).map(([v, label]) => h('option', { value: v, selected: v === current }, `${label}`)));
+    return sel;
+  }
+
+  if (field.timestamp && (tag.type === T.LONG || tag.type === T.INT)) {
+    const ms = Number(tag.value);
+    const raw = h('input', { type: 'text', class: 'num long', value: String(tag.value) });
+    const pretty = h('span', { class: 'hint' }, ms > 0 ? new Date(ms).toLocaleString() : '—');
+    raw.addEventListener('change', () => {
+      try {
+        tag.value = coerceNumber(tag.type, raw.value);
+        markError(raw, null);
+        pretty.textContent = Number(tag.value) > 0 ? new Date(Number(tag.value)).toLocaleString() : '—';
+        onChange();
+      } catch (e) { markError(raw, e.message); }
+    });
+    return h('span', { class: 'inline' }, raw, pretty);
+  }
+
+  if (field.vector && (tag.type === T.LIST || tag.type === T.INT_ARRAY)) {
+    const elems = tag.type === T.LIST ? tag.value : null;
+    const n = tag.value.length;
+    const inputs = [];
+    for (let i = 0; i < n; i++) {
+      const label = field.vector[i] ?? String(i);
+      const elTag = elems ? elems[i] : { type: T.INT, value: tag.value[i] };
+      if (elems && !isNumericType(elTag.type)) return treeEditor(tag, { onChange });
+      const inp = h('input', { type: 'text', class: 'num', value: fmtValue(elTag) });
+      inp.addEventListener('change', () => {
+        try {
+          const v = coerceNumber(elTag.type, inp.value);
+          if (elems) elTag.value = v; else tag.value[i] = v;
+          markError(inp, null);
+          onChange();
+        } catch (e) { markError(inp, e.message); }
+      });
+      inputs.push(h('label', { class: 'vec' }, h('span', {}, label), inp));
+    }
+    return h('span', { class: 'inline' }, inputs);
+  }
+
+  if (isNumericType(tag.type)) {
+    const inp = h('input', { type: 'text', class: 'num', value: fmtValue(tag), inputmode: 'decimal' });
+    inp.addEventListener('change', () => {
+      try {
+        const v = coerceNumber(tag.type, inp.value);
+        const n = Number(v);
+        if (field.min != null && n < field.min) throw new Error(`Minimum is ${field.min}`);
+        if (field.max != null && n > field.max) throw new Error(`Maximum is ${field.max}`);
+        tag.value = v;
+        inp.value = fmtValue(tag);
+        markError(inp, null);
+        onChange();
+      } catch (e) { markError(inp, e.message); }
+    });
+    return inp;
+  }
+
+  if (tag.type === T.STRING) {
+    const inp = h('input', { type: 'text', class: 'str', value: tag.value });
+    inp.addEventListener('change', () => {
+      tag.value = inp.value; onChange();
+    });
+    return inp;
+  }
+
+  if (isArrayType(tag.type)) {
+    const inp = h('input', { type: 'text', class: 'str', value: [...tag.value].join(', ') });
+    inp.addEventListener('change', () => {
+      try {
+        const parts = inp.value.split(',').map((s) => s.trim()).filter(Boolean);
+        const elemType = tag.type === T.BYTE_ARRAY ? T.BYTE : tag.type === T.INT_ARRAY ? T.INT : T.LONG;
+        const vals = parts.map((p) => coerceNumber(elemType, p));
+        tag.value = tag.type === T.BYTE_ARRAY ? Int8Array.from(vals)
+          : tag.type === T.INT_ARRAY ? Int32Array.from(vals) : BigInt64Array.from(vals);
+        markError(inp, null);
+        onChange();
+      } catch (e) { markError(inp, e.message); }
+    });
+    return inp;
+  }
+
+  return treeEditor(tag, { onChange });
+}
+
+// ---------- Full tree editor ----------
+
+const ADDABLE_TYPES = [T.BYTE, T.SHORT, T.INT, T.LONG, T.FLOAT, T.DOUBLE, T.STRING,
+  T.COMPOUND, T.LIST, T.BYTE_ARRAY, T.INT_ARRAY, T.LONG_ARRAY];
+
+/**
+ * Collapsible, editable tree for any tag. Children are rendered lazily, so
+ * huge lists (recipe books, mod data) stay fast.
+ * opts: { name, onChange, open, describe(path) -> string|null, path }
+ */
+function treeEditor(tag, opts = {}) {
+  const onChange = opts.onChange ?? (() => {});
+  const wrap = h('div', { class: 'tree' });
+  wrap.append(renderNode(tag, {
+    name: opts.name ?? null,
+    path: opts.path ?? [],
+    open: opts.open ?? true,
+    describe: opts.describe,
+    onChange,
+    replaceSelf: opts.replaceSelf,
+  }));
+  return wrap;
+}
+
+function typeBadge(t) {
+  return h('span', { class: `badge t${t}`, title: TYPE_NAMES[t] }, TYPE_NAMES[t]);
+}
+
+function renderNode(tag, ctx) {
+  // ctx: { name, path, open, parent, key, onChange, refreshParent, describe, replaceSelf }
+  const isContainer = tag.type === T.COMPOUND || tag.type === T.LIST;
+  const row = h('div', { class: 'row' });
+  const node = h('div', { class: 'node' }, row);
+
+  const nameEl = ctx.name != null
+    ? h('span', { class: typeof ctx.key === 'number' ? 'key idx' : 'key' }, typeof ctx.key === 'number' ? `[${ctx.name}]` : ctx.name)
+    : null;
+  const desc = ctx.describe?.(ctx.path);
+
+  const actions = h('span', { class: 'actions' });
+  const replace = (newTag) => {
+    if (ctx.parent) {
+      if (ctx.parent.type === T.COMPOUND) ctx.parent.value.set(ctx.key, newTag);
+      else {
+        const list = ctx.parent;
+        const others = list.value.filter((_, i) => i !== ctx.key);
+        if (others.length && others[0].type !== newTag.type) {
+          throw new Error(`This list holds ${TYPE_NAMES[others[0].type]} tags; the new value is ${TYPE_NAMES[newTag.type]}`);
+        }
+        list.value[ctx.key] = newTag;
+      }
+      ctx.onChange();
+      ctx.refreshParent?.();
+    } else if (ctx.replaceSelf) {
+      ctx.replaceSelf(newTag);
+    } else {
+      // root of this editor: mutate in place
+      tag.type = newTag.type; tag.value = newTag.value; tag.elemType = newTag.elemType;
+      ctx.onChange();
+      node.replaceWith(renderNode(tag, ctx));
+    }
+  };
+
+  actions.append(h('button', {
+    class: 'icon-btn', title: 'Edit as SNBT text',
+    onclick: () => editAsSNBT(`Edit ${ctx.name ?? 'value'} as SNBT`, tag, replace),
+  }, '✎'));
+  actions.append(h('button', {
+    class: 'icon-btn', title: 'Copy as SNBT',
+    onclick: async () => { try { await navigator.clipboard.writeText(toSNBT(tag)); } catch { /* ignore */ } },
+  }, '⧉'));
+
+  if (ctx.parent?.type === T.COMPOUND) {
+    actions.append(h('button', {
+      class: 'icon-btn', title: 'Rename',
+      onclick: () => {
+        const next = prompt('New name for this tag:', ctx.key);
+        if (next == null || next === ctx.key) return;
+        if (ctx.parent.value.has(next)) { alert(`"${next}" already exists here.`); return; }
+        const entries = [...ctx.parent.value].map(([k, v]) => [k === ctx.key ? next : k, v]);
+        ctx.parent.value = new Map(entries);
+        ctx.onChange();
+        ctx.refreshParent?.();
+      },
+    }, 'Aa'));
+  }
+  if (ctx.parent) {
+    actions.append(h('button', {
+      class: 'icon-btn', title: 'Duplicate',
+      onclick: () => {
+        if (ctx.parent.type === T.LIST) ctx.parent.value.splice(ctx.key + 1, 0, cloneTag(tag));
+        else {
+          let n = 2; while (ctx.parent.value.has(`${ctx.key}_${n}`)) n++;
+          ctx.parent.value.set(`${ctx.key}_${n}`, cloneTag(tag));
+        }
+        ctx.onChange();
+        ctx.refreshParent?.();
+      },
+    }, '⧺'));
+    actions.append(h('button', {
+      class: 'icon-btn danger', title: 'Delete',
+      onclick: () => {
+        if (!confirm(`Delete ${ctx.name}?`)) return;
+        if (ctx.parent.type === T.COMPOUND) ctx.parent.value.delete(ctx.key);
+        else ctx.parent.value.splice(ctx.key, 1);
+        ctx.onChange();
+        ctx.refreshParent?.();
+      },
+    }, '✕'));
+  }
+
+  if (!isContainer) {
+    add(row, h('span', { class: 'spacer' }), nameEl, typeBadge(tag.type),
+      valueEditor(tag, {}, ctx.onChange), desc ? h('span', { class: 'desc' }, desc) : null, actions);
+    return node;
+  }
+
+  const children = h('div', { class: 'children' });
+  const count = h('span', { class: 'count' }, summarize(tag));
+  const toggle = h('button', { class: 'toggle', 'aria-label': 'Expand' }, '▸');
+  let open = false;
+  let rendered = false;
+
+  const renderChildren = () => {
+    children.textContent = '';
+    count.textContent = summarize(tag);
+    const childCtx = (key, name) => ({
+      name, key, path: [...ctx.path, key], parent: tag, open: false,
+      onChange: ctx.onChange, describe: ctx.describe, refreshParent: renderChildren,
+    });
+    const LIMIT = 500;
+    if (tag.type === T.COMPOUND) {
+      let i = 0;
+      for (const [k, v] of tag.value) {
+        if (i++ >= LIMIT && !children.dataset.all) break;
+        children.append(renderNode(v, childCtx(k, k)));
+      }
+    } else {
+      tag.value.slice(0, children.dataset.all ? undefined : LIMIT)
+        .forEach((v, idx) => children.append(renderNode(v, childCtx(idx, String(idx)))));
+    }
+    const total = tag.type === T.COMPOUND ? tag.value.size : tag.value.length;
+    if (total > LIMIT && !children.dataset.all) {
+      children.append(h('button', {
+        class: 'btn small', onclick: () => { children.dataset.all = '1'; renderChildren(); },
+      }, `Show all ${total} entries`));
+    }
+    children.append(addChildForm(tag, () => { ctx.onChange(); renderChildren(); }));
+    rendered = true;
+  };
+
+  const setOpen = (v) => {
+    open = v;
+    toggle.textContent = open ? '▾' : '▸';
+    children.hidden = !open;
+    if (open && !rendered) renderChildren();
+  };
+  toggle.addEventListener('click', () => setOpen(!open));
+  if (nameEl) { nameEl.classList.add('clickable'); nameEl.addEventListener('click', () => setOpen(!open)); }
+
+  add(row, toggle, nameEl, typeBadge(tag.type), count, desc ? h('span', { class: 'desc' }, desc) : null, actions);
+  node.append(children);
+  setOpen(!!ctx.open);
+  return node;
+}
+
+function addChildForm(container, done) {
+  const isList = container.type === T.LIST;
+  const listType = isList ? (container.value[0]?.type ?? (container.elemType || null)) : null;
+  const nameInp = h('input', { type: 'text', class: 'str small', placeholder: 'name' });
+  const typeSel = h('select', { class: 'small' },
+    ADDABLE_TYPES.map((t) => h('option', { value: t, selected: t === (listType ?? T.INT) }, TYPE_NAMES[t])));
+  if (isList && container.value.length) typeSel.disabled = true;
+
+  const add = () => {
+    const type = Number(typeSel.value);
+    const tag = defaultTag(type);
+    if (isList) {
+      container.value.push(tag);
+      container.elemType = type;
+    } else {
+      const name = nameInp.value.trim();
+      if (!name) { nameInp.classList.add('invalid'); return; }
+      if (container.value.has(name)) { alert(`"${name}" already exists.`); return; }
+      container.value.set(name, tag);
+    }
+    done();
+  };
+  return h('div', { class: 'add-row' },
+    h('span', { class: 'hint' }, isList ? 'Add element:' : 'Add tag:'),
+    isList ? null : nameInp, typeSel,
+    h('button', { class: 'btn small', onclick: add }, '+ Add'));
+}
+
+// ---- js/app.js ----
+
+
+
+
+
+const state = {
+  fileName: null,
+  compression: Compression.GZIP,
+  rootName: '',
+  root: null,
+  originalBytes: null,
+  dirty: false,
+  tab: 'overview',
+  selectedSlot: null,
+  userProfiles: loadUserProfiles(),
+};
+
+const $ = (sel) => document.querySelector(sel);
+const profiles = () => [...BUILTIN_PROFILES, ...state.userProfiles];
+
+function markDirty() {
+  state.dirty = true;
+  $('#dirty').hidden = false;
+  $('#revert-btn').disabled = false;
+}
+
+function markClean() {
+  state.dirty = false;
+  $('#dirty').hidden = true;
+  $('#revert-btn').disabled = true;
+}
+
+function notify(msg, kind = 'info') {
+  const el = h('div', { class: `toast ${kind}` }, msg);
+  $('#toasts').append(el);
+  setTimeout(() => el.remove(), kind === 'error' ? 8000 : 3500);
+}
+
+// ---------------------------------------------------------------- loading
+
+async function loadFile(file) {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const { kind, data } = await decompress(bytes);
+    const { name, root, trailingBytes } = parseNBT(data);
+    Object.assign(state, {
+      fileName: file.name, compression: kind, rootName: name, root,
+      originalBytes: data, dirty: false, selectedSlot: null,
+    });
+    markClean();
+    $('#save-btn').disabled = false;
+    $('#save-btn').title = '';
+    $('#file-info').textContent = `${file.name} · ${(bytes.length / 1024).toFixed(1)} KB · ${kind}`;
+    $('#welcome').hidden = true;
+    $('#editor').hidden = false;
+    if (trailingBytes > 0) notify(`Note: ${trailingBytes} extra bytes after the NBT data were ignored.`, 'warn');
+    if (!root.value.has('Inventory') && !root.value.has('Pos')) {
+      notify('This file loaded, but it doesn\'t look like a player file (no Inventory/Pos). You can still edit it in Raw NBT.', 'warn');
+      state.tab = 'raw';
+    }
+    render();
+  } catch (e) {
+    console.error(e);
+    notify(`Could not read ${file.name}: ${e.message}`, 'error');
+  }
+}
+
+async function download() {
+  if (!state.root) return;
+  try {
+    const nbt = writeNBT(state.root, state.rootName);
+    const out = await compress(nbt, state.compression);
+    triggerDownload(new Blob([out], { type: 'application/octet-stream' }), state.fileName || 'player.dat');
+    state.dirty = false;
+    $('#dirty').hidden = true;
+    notify('Saved. Replace the file in world/playerdata while the world is closed (or the player is offline).');
+  } catch (e) {
+    notify(`Could not save: ${e.message}`, 'error');
+  }
+}
+
+function triggerDownload(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = h('a', { href: url, download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function revert() {
+  if (!state.originalBytes || !confirm('Discard all changes and reload the original file?')) return;
+  state.root = parseNBT(state.originalBytes).root;
+  state.selectedSlot = null;
+  markClean();
+  render();
+}
+
+// ---------------------------------------------------------------- rendering
+
+const TABS = [
+  ['overview', 'Overview'],
+  ['inventory', 'Inventory'],
+  ['effects', 'Effects & attributes'],
+  ['mods', 'Mods & extra data'],
+  ['raw', 'Raw NBT'],
+];
+
+function render() {
+  const nav = $('#tabs');
+  nav.textContent = '';
+  for (const [id, label] of TABS) {
+    let text = label;
+    if (id === 'mods') {
+      const n = scanModData().length;
+      if (n) text += ` (${n})`;
+    }
+    nav.append(h('button', {
+      class: state.tab === id ? 'tab active' : 'tab', role: 'tab',
+      onclick: () => { state.tab = id; render(); },
+    }, text));
+  }
+  const panel = $('#panel');
+  panel.textContent = '';
+  const fn = { overview: renderOverview, inventory: renderInventory, effects: renderEffects, mods: renderMods, raw: renderRaw }[state.tab];
+  panel.append(fn());
+}
+
+const get = (...path) => getPath(state.root, path);
+
+function renderSection(title, fields, extra) {
+  const rows = [];
+  const seen = new Set();
+  for (const f of fields) {
+    const key = f.path.join('/');
+    if (seen.has(key)) continue;
+    const tag = getPath(state.root, f.path);
+    if (!tag) continue;
+    seen.add(key);
+    rows.push(h('div', { class: 'field' },
+      h('label', { title: f.path.join(' › ') }, f.label, h('span', { class: `badge t${tag.type}` }, TYPE_NAMES[tag.type])),
+      h('div', { class: 'control' }, valueEditor(tag, f, markDirty), f.hint ? h('div', { class: 'hint' }, f.hint) : null),
+    ));
+  }
+  if (!rows.length && !extra) return null;
+  return h('section', { class: 'card' }, h('h2', {}, title), rows, extra);
+}
+
+function playerUUID() {
+  const u = get('UUID');
+  if (u?.type === T.INT_ARRAY) return uuidFromIntArray(u.value);
+  const most = get('UUIDMost'), least = get('UUIDLeast');
+  if (most && least) return uuidFromLongs(most.value, least.value);
+  return state.fileName?.match(/[0-9a-f-]{36}/i)?.[0] ?? 'unknown';
+}
+
+function renderOverview() {
+  const dv = get('DataVersion')?.value;
+  const pos = get('Pos');
+  const posText = pos?.value?.length === 3 ? pos.value.map((t) => Math.floor(t.value)).join(', ') : '—';
+  const mode = get('playerGameType');
+  const health = get('Health');
+  const invCount = get('Inventory')?.value?.length ?? 0;
+  const mods = scanModData();
+
+  const summary = h('section', { class: 'card summary' },
+    h('h2', {}, 'Summary'),
+    h('dl', {},
+      h('dt', {}, 'Player UUID'), h('dd', { class: 'mono' }, playerUUID()),
+      h('dt', {}, 'Saved with'), h('dd', {}, `Minecraft ${versionForDataVersion(dv)}`, dv != null ? h('span', { class: 'hint' }, ` (DataVersion ${dv})`) : null),
+      h('dt', {}, 'Game mode'), h('dd', {}, mode ? GAME_MODES[mode.value] ?? mode.value : '—'),
+      h('dt', {}, 'Health'), h('dd', {}, health ? `${fmtValue(health)} / 20` : '—'),
+      h('dt', {}, 'Dimension'), h('dd', {}, get('Dimension') ? fmtDim(get('Dimension')) : '—'),
+      h('dt', {}, 'Position'), h('dd', { class: 'mono' }, posText),
+      h('dt', {}, 'XP level'), h('dd', {}, get('XpLevel') ? String(get('XpLevel').value) : '—'),
+      h('dt', {}, 'Items'), h('dd', {}, `${invCount} in inventory, ${get('EnderItems')?.value?.length ?? 0} in ender chest`),
+      h('dt', {}, 'Recipes known'), h('dd', {}, String(get('recipeBook', 'recipes')?.value?.length ?? '—')),
+      h('dt', {}, 'Mod / extra data'), h('dd', {}, mods.length
+        ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); state.tab = 'mods'; render(); } }, `${mods.length} entries from ${new Set(mods.map((m) => m.namespace)).size} sources`)
+        : 'none found'),
+    ));
+
+  const vanilla = BUILTIN_PROFILES[0];
+  const sections = vanilla.sections.map((s) => renderSection(s.title, s.fields));
+  return h('div', { class: 'grid' }, summary, sections);
+}
+
+function fmtDim(tag) {
+  if (tag.type === T.STRING) return tag.value;
+  return { 0: 'minecraft:overworld', '-1': 'minecraft:the_nether', 1: 'minecraft:the_end' }[tag.value] ?? String(tag.value);
+}
+
+// ---------------------------------------------------------------- inventory
+
+function itemFormat() {
+  const dv = get('DataVersion')?.value ?? 0;
+  const sample = [...(get('Inventory')?.value ?? []), ...(get('EnderItems')?.value ?? [])][0];
+  if (sample) return sample.value.has('components') || sample.value.get('count')?.type === T.INT ? 'components' : (sample.value.has('Count') ? 'legacy' : (dv >= DV.ITEM_COMPONENTS ? 'components' : 'legacy'));
+  return dv >= DV.ITEM_COMPONENTS ? 'components' : 'legacy';
+}
+
+function usesEquipment() {
+  const eq = get('equipment');
+  if (eq?.type === T.COMPOUND) return true;
+  return (get('DataVersion')?.value ?? 0) >= DV.EQUIPMENT_COMPOUND;
+}
+
+// A slot reference: { container: 'Inventory'|'EnderItems'|'equipment', slot: number|string }
+function findItem(ref) {
+  if (ref.container === 'equipment') {
+    const eq = get('equipment');
+    const tag = eq?.value.get(ref.slot);
+    return tag ? { tag, remove: () => eq.value.delete(ref.slot) } : null;
+  }
+  const list = get(ref.container);
+  if (!list) return null;
+  const idx = list.value.findIndex((it) => Number(it.value.get('Slot')?.value) === ref.slot);
+  if (idx < 0) return null;
+  return { tag: list.value[idx], remove: () => list.value.splice(idx, 1) };
+}
+
+function newItem(id, count, ref) {
+  const fmt = itemFormat();
+  const m = new Map();
+  if (ref.container !== 'equipment') m.set('Slot', { type: T.BYTE, value: ref.slot });
+  m.set('id', { type: T.STRING, value: id.includes(':') ? id : `minecraft:${id}` });
+  if (fmt === 'components') m.set('count', { type: T.INT, value: count });
+  else m.set('Count', { type: T.BYTE, value: Math.min(count, 127) });
+  return { type: T.COMPOUND, value: m };
+}
+
+function putItem(ref, item) {
+  if (ref.container === 'equipment') {
+    if (!get('equipment')) state.root.value.set('equipment', defaultTag(T.COMPOUND));
+    get('equipment').value.set(ref.slot, item);
+    return;
+  }
+  if (!get(ref.container)) state.root.value.set(ref.container, { type: T.LIST, elemType: T.COMPOUND, value: [] });
+  const list = get(ref.container);
+  list.elemType = T.COMPOUND;
+  list.value.push(item);
+  list.value.sort((a, b) => Number(a.value.get('Slot')?.value ?? 0) - Number(b.value.get('Slot')?.value ?? 0));
+}
+
+function itemCount(item) {
+  const c = item.value.get('count') ?? item.value.get('Count');
+  return c ? Number(c.value) : 1;
+}
+
+function itemName(item) {
+  // 1.20.5+: components."minecraft:custom_name"; older: tag.display.Name (JSON text)
+  const comp = item.value.get('components');
+  let name = comp?.value.get('minecraft:custom_name');
+  if (!name) name = getPath(item, ['tag', 'display', 'Name']);
+  if (!name) return null;
+  if (name.type === T.STRING) {
+    try {
+      const j = JSON.parse(name.value);
+      return typeof j === 'string' ? j : j.text ?? name.value;
+    } catch { return name.value; }
+  }
+  if (name.type === T.COMPOUND) return name.value.get('text')?.value ?? null;
+  return null;
+}
+
+function hueFor(id) {
+  let hsh = 0;
+  for (const ch of id) hsh = (hsh * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(hsh) % 360;
+}
+
+function slotButton(ref, label) {
+  const found = findItem(ref);
+  const sel = state.selectedSlot && state.selectedSlot.container === ref.container && state.selectedSlot.slot === ref.slot;
+  const cls = ['slot', sel ? 'selected' : '', found ? 'filled' : ''].join(' ');
+  let content = [h('span', { class: 'slot-label' }, label ?? '')];
+  let title = `${ref.container} slot ${ref.slot} (empty)`;
+  if (found) {
+    const id = found.tag.value.get('id')?.value ?? '?';
+    const short = String(id).split(':').pop();
+    const ns = String(id).includes(':') && !String(id).startsWith('minecraft:') ? String(id).split(':')[0] : null;
+    const count = itemCount(found.tag);
+    const custom = itemName(found.tag);
+    const hasExtra = found.tag.value.has('components') || found.tag.value.has('tag');
+    title = `${custom ? custom + ' — ' : ''}${id} ×${count}${hasExtra ? ' (has extra data)' : ''}`;
+    content = [
+      h('span', { class: 'item-name' }, short.replace(/_/g, ' ')),
+      ns ? h('span', { class: 'item-ns' }, ns) : null,
+      count !== 1 ? h('span', { class: 'item-count' }, String(count)) : null,
+      hasExtra ? h('span', { class: 'item-extra', title: 'Has enchantments, names or other data' }, '✦') : null,
+    ];
+  }
+  const btn = h('button', {
+    class: cls, title,
+    style: found ? `--hue:${hueFor(String(found.tag.value.get('id')?.value ?? ''))}` : null,
+    onclick: () => { state.selectedSlot = ref; render(); },
+  }, content);
+  return btn;
+}
+
+function renderInventory() {
+  const eq = usesEquipment();
+  const inv = (slot) => ({ container: 'Inventory', slot });
+  const armour = eq
+    ? [['head', 'Head'], ['chest', 'Chest'], ['legs', 'Legs'], ['feet', 'Feet']].map(([s, l]) => slotButton({ container: 'equipment', slot: s }, l))
+    : [[103, 'Head'], [102, 'Chest'], [101, 'Legs'], [100, 'Feet']].map(([s, l]) => slotButton(inv(s), l));
+  const offhand = eq ? slotButton({ container: 'equipment', slot: 'offhand' }, 'Offhand') : slotButton(inv(-106), 'Offhand');
+
+  const main = []; for (let s = 9; s < 36; s++) main.push(slotButton(inv(s)));
+  const hotbar = []; for (let s = 0; s < 9; s++) hotbar.push(slotButton(inv(s), String(s + 1)));
+  const ender = []; for (let s = 0; s < 27; s++) ender.push(slotButton({ container: 'EnderItems', slot: s }));
+
+  // Items in slots the standard layout doesn't show (mods sometimes add these)
+  const known = new Set([...Array(36).keys(), 100, 101, 102, 103, -106]);
+  const odd = (get('Inventory')?.value ?? []).filter((it) => !known.has(Number(it.value.get('Slot')?.value)));
+  const extraEquip = eq ? [...(get('equipment')?.value.keys() ?? [])].filter((k) => !['head', 'chest', 'legs', 'feet', 'offhand'].includes(k)) : [];
+
+  const left = h('div', {},
+    h('section', { class: 'card' },
+      h('h2', {}, 'Inventory'),
+      h('div', { class: 'inv-top' },
+        h('div', { class: 'armour' }, armour),
+        h('div', { class: 'offhand' }, offhand)),
+      h('div', { class: 'slots' }, main),
+      h('div', { class: 'slots hotbar' }, hotbar),
+      odd.length || extraEquip.length ? h('div', {},
+        h('h3', {}, 'Other slots'),
+        h('p', { class: 'hint' }, 'Items stored in slot numbers outside the normal layout (often added by mods).'),
+        h('div', { class: 'slots' },
+          odd.map((it) => slotButton(inv(Number(it.value.get('Slot').value)), String(it.value.get('Slot').value))),
+          extraEquip.map((k) => slotButton({ container: 'equipment', slot: k }, k)))) : null,
+      h('p', { class: 'hint' }, `Item format: ${itemFormat() === 'components' ? '1.20.5+ (count + components)' : 'pre-1.20.5 (Count + tag)'}.`,
+        ' Mod items work too – they are just shown by id.')),
+    h('section', { class: 'card' },
+      h('h2', {}, 'Ender chest'),
+      h('div', { class: 'slots' }, ender)),
+  );
+
+  return h('div', { class: 'inv-layout' }, left, renderSlotDetail());
+}
+
+function renderSlotDetail() {
+  const ref = state.selectedSlot;
+  const card = h('section', { class: 'card slot-detail' });
+  if (!ref) {
+    card.append(h('h2', {}, 'Item'), h('p', { class: 'hint' }, 'Click a slot to view or edit the item in it.'));
+    return card;
+  }
+  const found = findItem(ref);
+  card.append(h('h2', {}, `${ref.container === 'EnderItems' ? 'Ender chest' : ref.container === 'equipment' ? 'Equipment' : 'Inventory'} · slot ${ref.slot}`));
+
+  if (!found) {
+    const idInp = h('input', { type: 'text', class: 'str', placeholder: 'minecraft:diamond_sword', list: 'item-ids' });
+    const cntInp = h('input', { type: 'number', class: 'num', value: '1', min: '1', max: '99' });
+    add(card,
+      h('p', { class: 'hint' }, 'Empty slot. Add an item (modded ids like "create:wrench" work too):'),
+      h('div', { class: 'field' }, h('label', {}, 'Item id'), h('div', { class: 'control' }, idInp)),
+      h('div', { class: 'field' }, h('label', {}, 'Count'), h('div', { class: 'control' }, cntInp)),
+      h('button', {
+        class: 'btn primary',
+        onclick: () => {
+          const id = idInp.value.trim();
+          if (!id) { idInp.classList.add('invalid'); return; }
+          putItem(ref, newItem(id, Math.max(1, Number(cntInp.value) || 1), ref));
+          markDirty(); render();
+        },
+      }, 'Add item'),
+    );
+    return card;
+  }
+
+  const item = found.tag;
+  const idTag = item.value.get('id');
+  const cntTag = item.value.get('count') ?? item.value.get('Count');
+  const custom = itemName(item);
+  add(card,
+    custom ? h('p', {}, h('strong', {}, custom)) : null,
+    idTag ? h('div', { class: 'field' }, h('label', {}, 'Item id'), h('div', { class: 'control' }, valueEditor(idTag, {}, () => { markDirty(); render(); }))) : null,
+    cntTag ? h('div', { class: 'field' }, h('label', {}, 'Count'), h('div', { class: 'control' }, valueEditor(cntTag, { min: 0 }, () => { markDirty(); render(); }))) : null,
+    h('h3', {}, 'All item data'),
+    h('p', { class: 'hint' }, 'Enchantments, names, durability and any mod data on this item.'),
+    treeEditor(item, { name: 'item', onChange: markDirty, open: true, replaceSelf: (t) => { found.remove(); putItem(ref, t); markDirty(); render(); } }),
+    h('div', { class: 'btn-row' },
+      h('button', {
+        class: 'btn',
+        onclick: () => editAsSNBT('Edit item as SNBT', item, (t) => {
+          if (t.type !== T.COMPOUND) throw new Error('An item must be a compound {…}');
+          found.remove(); putItem(ref, t); markDirty(); render();
+        }),
+      }, 'Edit as SNBT'),
+      h('button', {
+        class: 'btn danger',
+        onclick: () => { found.remove(); markDirty(); render(); },
+      }, 'Remove item'),
+    ),
+  );
+  return card;
+}
+
+// ---------------------------------------------------------------- effects & attributes
+
+function renderEffects() {
+  const newFmt = !!get('active_effects') || (!get('ActiveEffects') && (get('DataVersion')?.value ?? 0) >= 3578);
+  const key = newFmt ? 'active_effects' : 'ActiveEffects';
+  const list = get(key);
+  const effects = list?.value ?? [];
+
+  const effectFields = newFmt
+    ? [['id', 'Effect'], ['amplifier', 'Level − 1'], ['duration', 'Duration (ticks, -1 = ∞)'], ['ambient', 'Ambient', true], ['show_particles', 'Particles', true], ['show_icon', 'Icon', true]]
+    : [['Id', 'Effect id'], ['Amplifier', 'Level − 1'], ['Duration', 'Duration (ticks, -1 = ∞)'], ['Ambient', 'Ambient', true], ['ShowParticles', 'Particles', true], ['ShowIcon', 'Icon', true]];
+
+  const table = h('table', { class: 'tbl' },
+    h('thead', {}, h('tr', {}, effectFields.map(([, l]) => h('th', {}, l)), h('th', {}))),
+    h('tbody', {}, effects.map((eff, idx) => h('tr', {},
+      effectFields.map(([k, , bool]) => {
+        const t = eff.value.get(k);
+        return h('td', {}, t ? valueEditor(t, { bool }, markDirty) : '—');
+      }),
+      h('td', {}, h('button', { class: 'icon-btn danger', title: 'Remove', onclick: () => { list.value.splice(idx, 1); markDirty(); render(); } }, '✕')),
+    ))));
+
+  const idInp = h('input', { type: 'text', class: 'str', placeholder: newFmt ? 'minecraft:speed' : 'numeric id, e.g. 1 = speed' });
+  const ampInp = h('input', { type: 'number', class: 'num', value: '0', min: '0', max: '255' });
+  const durInp = h('input', { type: 'number', class: 'num', value: '-1' });
+  const addEffect = () => {
+    const id = idInp.value.trim();
+    if (!id) { idInp.classList.add('invalid'); return; }
+    const m = new Map();
+    if (newFmt) {
+      m.set('id', { type: T.STRING, value: id.includes(':') ? id : `minecraft:${id}` });
+      m.set('amplifier', { type: T.BYTE, value: Number(ampInp.value) | 0 });
+      m.set('duration', { type: T.INT, value: Number(durInp.value) | 0 });
+      m.set('ambient', { type: T.BYTE, value: 0 });
+      m.set('show_particles', { type: T.BYTE, value: 1 });
+      m.set('show_icon', { type: T.BYTE, value: 1 });
+    } else {
+      m.set('Id', { type: T.BYTE, value: Number(id) | 0 });
+      m.set('Amplifier', { type: T.BYTE, value: Number(ampInp.value) | 0 });
+      m.set('Duration', { type: T.INT, value: Number(durInp.value) | 0 });
+      m.set('Ambient', { type: T.BYTE, value: 0 });
+      m.set('ShowParticles', { type: T.BYTE, value: 1 });
+      m.set('ShowIcon', { type: T.BYTE, value: 1 });
+    }
+    if (!list) state.root.value.set(key, { type: T.LIST, elemType: T.COMPOUND, value: [] });
+    get(key).value.push({ type: T.COMPOUND, value: m });
+    markDirty(); render();
+  };
+
+  const effectsCard = h('section', { class: 'card wide' },
+    h('h2', {}, 'Status effects'),
+    effects.length ? table : h('p', { class: 'hint' }, 'No active effects.'),
+    h('div', { class: 'add-row' }, h('span', { class: 'hint' }, 'Add effect:'), idInp,
+      h('label', { class: 'vec' }, h('span', {}, 'amp'), ampInp), h('label', { class: 'vec' }, h('span', {}, 'ticks'), durInp),
+      h('button', { class: 'btn small', onclick: addEffect }, '+ Add')),
+  );
+
+  const attrs = get('attributes') ?? get('Attributes');
+  const attrNew = !!get('attributes');
+  const attrCard = h('section', { class: 'card wide' }, h('h2', {}, 'Attributes'));
+  if (!attrs?.value?.length) attrCard.append(h('p', { class: 'hint' }, 'No attributes stored.'));
+  else {
+    attrCard.append(h('table', { class: 'tbl' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Attribute'), h('th', {}, 'Base value'), h('th', {}, 'Modifiers'))),
+      h('tbody', {}, attrs.value.map((a) => {
+        const id = a.value.get(attrNew ? 'id' : 'Name');
+        const base = a.value.get(attrNew ? 'base' : 'Base');
+        const mods = a.value.get(attrNew ? 'modifiers' : 'Modifiers');
+        return h('tr', {},
+          h('td', { class: 'mono' }, id?.value ?? '?'),
+          h('td', {}, base ? valueEditor(base, {}, markDirty) : '—'),
+          h('td', {}, mods ? treeEditor(mods, { name: 'modifiers', onChange: markDirty, open: false }) : '—'));
+      }))));
+    attrCard.append(h('p', { class: 'hint' }, 'Attributes from mods (e.g. "somemod:mana_regen") appear here too.'));
+  }
+
+  return h('div', { class: 'grid' }, effectsCard, attrCard);
+}
+
+// ---------------------------------------------------------------- mods & extra data
+
+/**
+ * Collect everything in the file that isn't plain vanilla:
+ *  - top-level keys the vanilla game doesn't write
+ *  - each child of known mod-loader containers (ForgeCaps, cardinal_components, ...)
+ */
+function scanModData() {
+  if (!state.root) return [];
+  const out = [];
+  const nsOf = (k) => (k.includes(':') ? k.split(':')[0] : null);
+  for (const [key, tag] of state.root.value) {
+    if (key in MOD_CONTAINERS && tag.type === T.COMPOUND) {
+      for (const [child, ctag] of tag.value) {
+        out.push({ path: [key, child], key: child, tag, child: ctag, container: key, namespace: nsOf(child) ?? key });
+      }
+      if (tag.value.size === 0) out.push({ path: [key], key, child: tag, container: null, namespace: key });
+    } else if (!VANILLA_KEYS.has(key)) {
+      out.push({ path: [key], key, child: tag, container: null, namespace: nsOf(key) ?? guessNamespace(key) });
+    }
+  }
+  return out;
+}
+
+function guessNamespace(key) {
+  if (/^(bukkit|Bukkit|Paper|Spigot|WorldUUID)/.test(key)) return 'bukkit';
+  const dot = key.indexOf('.');
+  if (dot > 0) return key.slice(0, dot);
+  return '(unknown)';
+}
+
+function describePath(path) {
+  const c = findClaim(profiles(), path);
+  if (c) return c.claim.label ?? null;
+  if (path.length === 1 && MOD_CONTAINERS[path[0]]) return MOD_CONTAINERS[path[0]];
+  return null;
+}
+
+function renderMods() {
+  const entries = scanModData();
+  const wrap = h('div', { class: 'grid' });
+
+  wrap.append(h('section', { class: 'card wide' },
+    h('h2', {}, 'Mod, plugin & unrecognised data'),
+    h('p', {}, 'Everything here is data the vanilla editor tabs don\'t cover – usually added by mods (Forge/NeoForge/Fabric) or server plugins (Bukkit/Paper). ',
+      'It is always preserved when you save, and you can edit any of it in the trees below.'),
+    h('p', { class: 'hint' }, 'Tip: mods often check exact tag types. Change values, but avoid changing a tag\'s type unless you know what the mod expects.'),
+    entries.length ? null : h('p', {}, h('strong', {}, 'No mod or extra data found in this file.')),
+  ));
+
+  // Friendly sections from mod profiles that have field definitions
+  for (const p of profiles().slice(1)) {
+    for (const s of p.sections ?? []) {
+      const sec = renderSection(`${s.title}`, s.fields);
+      if (sec) { sec.prepend(h('div', { class: 'profile-tag' }, p.name)); wrap.append(sec); }
+    }
+  }
+
+  // Group raw entries by namespace
+  const groups = new Map();
+  for (const e of entries) {
+    if (!groups.has(e.namespace)) groups.set(e.namespace, []);
+    groups.get(e.namespace).push(e);
+  }
+  for (const [ns, list] of groups) {
+    const first = list[0];
+    const claim = findClaim(profiles(), first.path)
+      ?? (first.container && ns === first.container ? findClaim(profiles(), [first.container]) : null)
+      ?? findClaim(profiles(), [`${ns}:x`]);
+    const title = claim?.profile.name ?? (ns === '(unknown)' ? 'Unrecognised' : ns);
+    const card = h('section', { class: 'card wide' },
+      h('h2', {}, title, claim ? null : h('span', { class: 'pill' }, 'no profile')),
+      ns === '(unknown)' ? h('p', { class: 'hint' }, 'Keys with no namespace. These may be from a newer Minecraft version, an older one, or a mod that doesn\'t namespace its data.') : null,
+    );
+    for (const e of list) {
+      const label = describePath(e.path);
+      card.append(h('div', { class: 'mod-entry' },
+        h('div', { class: 'mod-path mono' }, e.path.join(' › '), label ? h('span', { class: 'desc' }, ` — ${label}`) : null),
+        treeEditor(e.child, {
+          name: e.key, path: e.path, onChange: markDirty, open: e.child.type !== T.COMPOUND || e.child.value.size <= 8,
+          describe: (p) => describePath(p),
+          replaceSelf: (t) => {
+            const parent = e.container ? get(e.container) : state.root;
+            parent.value.set(e.key, t); markDirty(); render();
+          },
+        }),
+      ));
+    }
+    wrap.append(card);
+  }
+
+  wrap.append(renderProfileManager(entries));
+  return wrap;
+}
+
+function renderProfileManager(entries) {
+  const fileInp = h('input', {
+    type: 'file', accept: '.json,application/json', hidden: true,
+    onchange: async (e) => {
+      for (const f of e.target.files) {
+        try {
+          const p = validateProfile(JSON.parse(await f.text()));
+          state.userProfiles = [...state.userProfiles.filter((x) => x.id !== p.id), p];
+          saveUserProfiles(state.userProfiles);
+          notify(`Loaded profile "${p.name}"`);
+        } catch (err) { notify(`${f.name}: ${err.message}`, 'error'); }
+      }
+      render();
+    },
+  });
+
+  return h('section', { class: 'card wide' },
+    h('h2', {}, 'Mod profiles'),
+    h('p', {}, 'A profile is a small JSON file that tells the editor what a mod\'s data means, so it can show friendly labels and inputs instead of raw tags. ',
+      'Built-in profiles cover the mod loaders and label some popular mods. You can import your own or generate a starting template from this file.'),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: () => fileInp.click() }, 'Import profile (.json)'),
+      h('button', { class: 'btn', onclick: () => generateTemplate(entries), disabled: !entries.length }, 'Generate template from this file'),
+      fileInp),
+    h('ul', { class: 'profile-list' },
+      profiles().map((p) => h('li', {},
+        h('strong', {}, p.name), ' ', h('span', { class: 'hint' }, p.builtin ? 'built-in' : 'imported'),
+        p.builtin ? null : h('button', {
+          class: 'icon-btn danger', title: 'Remove profile',
+          onclick: () => {
+            state.userProfiles = state.userProfiles.filter((x) => x.id !== p.id);
+            saveUserProfiles(state.userProfiles); render();
+          },
+        }, '✕')))),
+  );
+}
+
+/** Build a profile skeleton for unknown data: one field per simple value found. */
+function generateTemplate(entries) {
+  const unclaimed = entries.filter((e) => !findClaim(profiles(), [`${e.namespace}:x`]) && !findClaim(profiles(), e.path));
+  if (!unclaimed.length) { notify('Every namespace in this file already has a profile.'); return; }
+  const byNs = new Map();
+  for (const e of unclaimed) {
+    if (!byNs.has(e.namespace)) byNs.set(e.namespace, []);
+    byNs.get(e.namespace).push(e);
+  }
+  const profilesOut = [];
+  for (const [ns, list] of byNs) {
+    const fields = [];
+    const walk = (tag, path, depth) => {
+      if (fields.length >= 60 || depth > 5) return;
+      if (tag.type === T.COMPOUND) for (const [k, v] of tag.value) walk(v, [...path, k], depth + 1);
+      else if (tag.type === T.LIST) { if (tag.value.length && tag.value.length <= 4) tag.value.forEach((v, i) => walk(v, [...path, i], depth + 1)); }
+      else if (tag.type !== T.BYTE_ARRAY && tag.type !== T.LONG_ARRAY) {
+        const f = { path, label: String(path[path.length - 1]).replace(/[_:]/g, ' ') };
+        if (tag.type === T.BYTE && (tag.value === 0 || tag.value === 1)) f.bool = true;
+        fields.push(f);
+      }
+    };
+    for (const e of list) walk(e.child, e.path, 0);
+    const id = ns.replace(/[^a-z0-9_]/gi, '_').toLowerCase();
+    profilesOut.push({
+      id, name: ns,
+      description: 'Describe what this mod stores here',
+      claims: [{ namespace: ns, label: `${ns} data` }, ...list.map((e) => ({ path: e.path, label: e.key }))],
+      sections: fields.length ? [{ title: ns, fields }] : [],
+    });
+  }
+  const text = JSON.stringify(profilesOut.length === 1 ? profilesOut[0] : profilesOut, null, 2);
+  const ta = h('textarea', { class: 'snbt-input', spellcheck: false });
+  ta.value = text;
+  openModal('Profile template', [
+    h('p', { class: 'hint' }, 'Edit the labels, delete fields you don\'t care about, add "hint", "min"/"max", "options" or "bool", then import it. If several namespaces were found, split the array into one file each.'),
+    ta,
+  ], [
+    { label: 'Close', action: () => {} },
+    { label: 'Download', primary: true, action: () => { triggerDownload(new Blob([ta.value], { type: 'application/json' }), 'profile-template.json'); } },
+  ]);
+}
+
+// ---------------------------------------------------------------- raw
+
+function renderRaw() {
+  const results = h('div', { class: 'search-results' });
+  const search = h('input', { type: 'search', class: 'str', placeholder: 'Search keys and values… (e.g. diamond, Health, mana)' });
+  let timer;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => runSearch(search.value.trim(), results), 200);
+  });
+
+  return h('div', {},
+    h('section', { class: 'card wide' },
+      h('div', { class: 'raw-toolbar' },
+        search,
+        h('button', {
+          class: 'btn',
+          onclick: () => editAsSNBT('Edit whole file as SNBT', state.root, (t) => {
+            if (t.type !== T.COMPOUND) throw new Error('The root must be a compound {…}');
+            state.root = t; markDirty(); render();
+          }),
+        }, 'Edit whole file as SNBT'),
+        h('button', {
+          class: 'btn',
+          onclick: () => triggerDownload(new Blob([toSNBT(state.root, { indent: 2 })], { type: 'text/plain' }), (state.fileName || 'player') + '.snbt'),
+        }, 'Export SNBT'),
+      ),
+      results,
+      treeEditor(state.root, { name: state.rootName || '(root)', onChange: markDirty, open: true, describe: describePath }),
+    ));
+}
+
+function runSearch(q, out) {
+  out.textContent = '';
+  if (!q) return;
+  const needle = q.toLowerCase();
+  const hits = [];
+  const walk = (tag, path) => {
+    if (hits.length >= 200) return;
+    const last = path.length ? String(path[path.length - 1]) : '';
+    const leaf = tag.type !== T.COMPOUND && tag.type !== T.LIST;
+    const valueMatch = leaf && tag.type === T.STRING && tag.value.toLowerCase().includes(needle);
+    if (last.toLowerCase().includes(needle) || valueMatch) hits.push({ tag, path });
+    if (tag.type === T.COMPOUND) for (const [k, v] of tag.value) walk(v, [...path, k]);
+    else if (tag.type === T.LIST) tag.value.forEach((v, i) => walk(v, [...path, i]));
+  };
+  walk(state.root, []);
+  out.append(h('div', { class: 'hint' }, hits.length >= 200 ? 'First 200 matches:' : `${hits.length} match${hits.length === 1 ? '' : 'es'}`));
+  for (const { tag, path } of hits) {
+    out.append(h('div', { class: 'hit' },
+      h('span', { class: 'mono' }, path.join(' › ')),
+      tag.type === T.COMPOUND || tag.type === T.LIST
+        ? h('span', { class: 'hint' }, ` ${TYPE_NAMES[tag.type]}: ${summarize(tag)}`)
+        : valueEditor(tag, {}, markDirty)));
+  }
+}
+
+// ---------------------------------------------------------------- startup
+
+function init() {
+  const input = $('#file-input');
+  input.addEventListener('change', () => { if (input.files[0]) loadFile(input.files[0]); input.value = ''; });
+  $('#open-btn').addEventListener('click', () => input.click());
+  $('#welcome-open').addEventListener('click', () => input.click());
+  $('#save-btn').addEventListener('click', download);
+  $('#revert-btn').addEventListener('click', revert);
+
+  const drop = document.body;
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragging'); });
+  drop.addEventListener('dragleave', (e) => { if (e.target === drop || !e.relatedTarget) drop.classList.remove('dragging'); });
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault(); drop.classList.remove('dragging');
+    const f = e.dataTransfer.files[0];
+    if (f) loadFile(f);
+  });
+
+  window.addEventListener('beforeunload', (e) => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  if (typeof DecompressionStream === 'undefined') {
+    notify('Your browser is too old for this editor (needs the Compression Streams API). Try a current Chrome, Edge, Firefox or Safari.', 'error');
+  }
+
+  // Common vanilla item ids for autocomplete; any id (including modded) is accepted.
+  const ids = ['diamond_sword', 'netherite_sword', 'diamond_pickaxe', 'netherite_pickaxe', 'elytra', 'totem_of_undying',
+    'golden_apple', 'enchanted_golden_apple', 'diamond', 'netherite_ingot', 'iron_ingot', 'emerald', 'ender_pearl',
+    'shulker_box', 'diamond_helmet', 'diamond_chestplate', 'diamond_leggings', 'diamond_boots', 'netherite_helmet',
+    'netherite_chestplate', 'netherite_leggings', 'netherite_boots', 'bow', 'crossbow', 'trident', 'mace', 'shield',
+    'firework_rocket', 'cooked_beef', 'torch', 'oak_log', 'cobblestone', 'experience_bottle', 'name_tag', 'saddle'];
+  document.body.append(h('datalist', { id: 'item-ids' }, ids.map((i) => h('option', { value: `minecraft:${i}` }))));
+}
+
+// Exposed for debugging in the browser console.
+window.datEditor = { state, toSNBT, parseSNBT, cloneTag };
+
+init();
+
+</script>
 </body>
 </html>

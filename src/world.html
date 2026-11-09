@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World Block Editor</title>
+  <meta name="description" content="Look up and change blocks at any coordinates in a Minecraft Java Edition world, in your browser.">
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<!-- source-only-start -->
+  <div id="source-warning" class="source-warning" hidden>
+    This is the source version of the page, which only works through a web server (<code>npm run serve</code>).
+    To use the editor, open <strong>index.html</strong> or <strong>world.html</strong> in the main project folder instead.
+  </div>
+  <script>/* source-only */ if (location.protocol === 'file:') document.getElementById('source-warning').hidden = false;</script>
+<!-- source-only-end -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">▦</span>
+      <span>World Editor</span>
+    </div>
+    <nav class="app-nav">
+      <a href="index.html">Player editor</a>
+      <a href="world.html" aria-current="page">World editor</a>
+    </nav>
+    <div id="file-info" class="file-info"></div>
+    <span id="dirty" class="pill warn" hidden>unsaved changes</span>
+    <div class="top-actions">
+      <button id="open-folder" class="btn">Open world folder</button>
+      <button id="open-zip" class="btn">Open .zip</button>
+      <button id="save-folder" class="btn primary" hidden>Save to world folder</button>
+      <button id="download-changes" class="btn" disabled>Download changes (.zip)</button>
+    </div>
+    <input id="folder-input" type="file" webkitdirectory multiple hidden>
+    <input id="zip-input" type="file" accept=".zip,application/zip" hidden>
+  </header>
+
+  <main>
+    <section id="welcome" class="welcome">
+      <div class="drop-zone">
+        <h1>Open a Minecraft world</h1>
+        <p>Drag a world folder or a <code>.zip</code> of one here, or</p>
+        <div class="btn-row center">
+          <button id="welcome-folder" class="btn primary big">Choose world folder…</button>
+          <button id="welcome-zip" class="btn big">Choose .zip…</button>
+        </div>
+        <p class="hint">Everything runs in your browser – nothing is uploaded. Only the parts of the world you look at are read, so big worlds open quickly.</p>
+        <p class="hint" id="save-support"></p>
+      </div>
+      <div class="help">
+        <h2>Which folder?</h2>
+        <p>Pick the world folder itself – the one that contains <code>level.dat</code> and a <code>region</code> folder.</p>
+        <ul>
+          <li><strong>Singleplayer:</strong> <code>.minecraft/saves/&lt;World Name&gt;</code></li>
+          <li><strong>Server:</strong> usually <code>world</code> next to the server jar (Bukkit/Paper keep the Nether and End in <code>world_nether</code> and <code>world_the_end</code> – open those separately).</li>
+        </ul>
+        <h2>Before you edit</h2>
+        <ul>
+          <li><strong>Close the world / stop the server first.</strong> The game keeps loaded chunks in memory and will overwrite your edits.</li>
+          <li>Make a backup. "Save to world folder" keeps a <code>.bak</code> copy of every region file it changes.</li>
+          <li>Java Edition 1.13 or newer. Older chunks can be upgraded by opening the world once in a newer version.</li>
+        </ul>
+        <p class="hint">Want to try it first? Open <code>examples/sample_world.zip</code> from this project. There's a chest at 3 71 -3.</p>
+      </div>
+    </section>
+
+    <section id="editor" hidden>
+      <div class="world-layout">
+        <div class="world-side">
+          <section class="card" id="world-card"></section>
+          <section class="card" id="goto-card"></section>
+          <section class="card" id="block-card"></section>
+        </div>
+        <div class="world-main">
+          <section class="card" id="map-card"></section>
+          <section class="card" id="edits-card"></section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <script type="module" src="../js/world-app.js"></script>
+</body>
+</html>

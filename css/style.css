@@ -84,7 +84,9 @@ main { max-width: 1400px; margin: 0 auto; padding: 16px; }
 .btn.danger { color: var(--danger); }
 .btn.big { padding: 10px 22px; font-size: 16px; }
 .btn.small { padding: 2px 8px; font-size: 12px; }
-.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:disabled, .btn:disabled:hover { opacity: 0.55; cursor: not-allowed; border-color: var(--border); }
+.btn.primary:disabled { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
+.source-warning { background: var(--warn-bg); color: var(--warn-text); padding: 12px 16px; text-align: center; font-weight: 500; }
 .btn:focus-visible, .icon-btn:focus-visible, .tab:focus-visible, .slot:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 1px;
 }

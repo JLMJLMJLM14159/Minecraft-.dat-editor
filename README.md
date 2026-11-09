@@ -9,11 +9,14 @@ Neither needs installing or has dependencies, and nothing is uploaded: files are
 
 ## Using it
 
-- **Easiest:** download [`dist/dat-editor.html`](dist/dat-editor.html) (players) or
-  [`dist/world-editor.html`](dist/world-editor.html) (worlds) and double-click it.
-- **From source:** run `npm run serve` (or any static web server) and open
-  <http://localhost:8000> or <http://localhost:8000/world.html>. Opening the source pages
-  straight from disk won't work, because browsers block JavaScript modules on `file://`.
+Download the project (green "Code" button → "Download ZIP" on GitHub, or `git clone`) and
+double-click one of these files in the main folder:
+
+- **`index.html`** – player editor
+- **`world.html`** – world editor
+
+That's it, no install or build needed. Each is a single self-contained file, so you can also copy
+one anywhere on its own.
 
 To try them out, open `examples/sample_player.dat` or `examples/sample_world.zip`.
 
@@ -112,13 +115,19 @@ Possible next steps for mod support:
 ## Development
 
 ```
-npm test          # NBT/SNBT/compression unit tests (Node 18+)
+npm run serve     # then open http://localhost:8000/src/ to work on the source pages
+npm test          # unit tests (Node 18+)
 npm run sample    # regenerate examples/sample_player.dat and examples/sample_world.zip
-npm run build     # bundle each page into a single file in dist/
+npm run build     # rebuild index.html and world.html from src/, js/ and css/
 ```
+
+The `index.html` and `world.html` in the main folder are **generated**. Edit `src/`, `js/` and
+`css/` instead, then run `npm run build`. The pages in `src/` load separate JavaScript modules,
+which browsers block on `file://`, so they only work through `npm run serve`.
 
 | File | Purpose |
 | --- | --- |
+| `src/index.html`, `src/world.html` | Source pages |
 | `js/nbt.js` | Binary NBT reader/writer (all 13 tag types, modified UTF-8, BigInt longs) |
 | `js/snbt.js` | SNBT (`/data`-style text) printer and parser |
 | `js/compression.js` | gzip/zlib detection and (de)compression via the Compression Streams API |

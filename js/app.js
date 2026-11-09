@@ -28,6 +28,13 @@ const profiles = () => [...BUILTIN_PROFILES, ...state.userProfiles];
 function markDirty() {
   state.dirty = true;
   $('#dirty').hidden = false;
+  $('#revert-btn').disabled = false;
+}
+
+function markClean() {
+  state.dirty = false;
+  $('#dirty').hidden = true;
+  $('#revert-btn').disabled = true;
 }
 
 function notify(msg, kind = 'info') {
@@ -47,7 +54,9 @@ async function loadFile(file) {
       fileName: file.name, compression: kind, rootName: name, root,
       originalBytes: data, dirty: false, selectedSlot: null,
     });
-    $('#dirty').hidden = true;
+    markClean();
+    $('#save-btn').disabled = false;
+    $('#save-btn').title = '';
     $('#file-info').textContent = `${file.name} · ${(bytes.length / 1024).toFixed(1)} KB · ${kind}`;
     $('#welcome').hidden = true;
     $('#editor').hidden = false;
@@ -87,9 +96,8 @@ function triggerDownload(blob, name) {
 function revert() {
   if (!state.originalBytes || !confirm('Discard all changes and reload the original file?')) return;
   state.root = parseNBT(state.originalBytes).root;
-  state.dirty = false;
   state.selectedSlot = null;
-  $('#dirty').hidden = true;
+  markClean();
   render();
 }
 
